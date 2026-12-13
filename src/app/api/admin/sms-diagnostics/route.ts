@@ -7,9 +7,7 @@ function detectSenderType(providerName: string): 'non-masking' | 'masking' | 'un
   const rawSender =
     providerName === 'cloudsmsbd'
       ? process.env.CLOUDSMSBD_SENDER_ID?.trim()
-      : providerName === 'bulksmsbd'
-        ? process.env.BULKSMSBD_SENDER_ID?.trim()
-        : process.env.SMS_SENDER_ID?.trim()
+      : undefined
 
   if (!rawSender) return 'unknown'
   return /^\+?\d+$/.test(rawSender) ? 'non-masking' : 'masking'

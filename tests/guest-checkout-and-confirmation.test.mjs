@@ -35,11 +35,12 @@ process.env.NODE_ENV = 'test'
 process.env.APP_SECRET = 'test-secret-key-at-least-32-chars-long-for-hmac'
 process.env.NEXTAUTH_SECRET = 'test-secret-key-at-least-32-chars-long-for-hmac'
 process.env.OTP_SECRET = 'test-secret-at-least-32-characters-long'
-process.env.BULKSMSBD_API_KEY = 'mock-test-key'
-process.env.BULKSMSBD_SENDER_ID = 'KHATI_KHADYO'
+process.env.SMS_PROVIDER = 'cloudsmsbd'
+process.env.CLOUDSMSBD_API_KEY = 'mock-test-key'
+process.env.CLOUDSMSBD_SENDER_ID = 'KHATI_KHADYO'
 process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000'
 
-const { setBulkSmsMockTransport } = await import('../src/lib/bulksmsbd.ts')
+const { setCloudSmsMockTransport } = await import('../src/lib/cloudsmsbd.ts')
 const { POST: postGuestOtpSend } = await import('../src/app/api/auth/guest-phone/send/route.ts')
 const { POST: postGuestOtpVerify } = await import('../src/app/api/auth/guest-phone/verify/route.ts')
 const { POST: postOrder } = await import('../src/app/api/orders/route.ts')
@@ -134,14 +135,14 @@ test('2. Guest OTP send/verify -> valid short-lived checkout proof created', asy
   const phone = '01711000002'
   let capturedCode = null
 
-  setBulkSmsMockTransport(async (payload) => {
-    const match = payload.message.match(/(\d{6})/)
+  setCloudSmsMockTransport(async (payload) => {
+    const match = payload.sms.match(/(\d{6})/)
     if (match) capturedCode = match[1]
     return {
       success: true,
       messageId: 'mock-guest-12345',
-      responseCode: 202,
-      rawResponse: JSON.stringify({ response_code: 202 }),
+      code: 1,
+      rawStatus: 'Mock test accepted',
     }
   })
 

@@ -40,11 +40,12 @@ process.env.NODE_ENV = 'test'
 process.env.APP_SECRET = 'test-secret-key-at-least-32-chars-long-for-hmac'
 process.env.NEXTAUTH_SECRET = 'test-secret-key-at-least-32-chars-long-for-hmac'
 process.env.OTP_SECRET = 'test-secret-at-least-32-characters-long'
-process.env.BULKSMSBD_API_KEY = 'mock-test-key'
-process.env.BULKSMSBD_SENDER_ID = 'KHATI_KHADYO'
+process.env.SMS_PROVIDER = 'cloudsmsbd'
+process.env.CLOUDSMSBD_API_KEY = 'mock-test-key'
+process.env.CLOUDSMSBD_SENDER_ID = 'KHATI_KHADYO'
 process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000'
 
-const { setBulkSmsMockTransport } = await import('../src/lib/bulksmsbd.ts')
+const { setCloudSmsMockTransport } = await import('../src/lib/cloudsmsbd.ts')
 const { POST: postRegister } = await import('../src/app/api/auth/register/route.ts')
 const { POST: postLogin } = await import('../src/app/api/auth/login/route.ts')
 const { POST: postLogout } = await import('../src/app/api/auth/logout/route.ts')
@@ -146,9 +147,9 @@ test('1. Account registration with email + password returns 201 and sets auth_to
 
 test('2. Account registration with Bangladeshi phone issues verification OTP', async () => {
   let capturedSms = null
-  setBulkSmsMockTransport(async (payload) => {
+  setCloudSmsMockTransport(async (payload) => {
     capturedSms = payload
-    return { success: true, messageId: 'mock-reg-sms-1', responseCode: 202 }
+    return { success: true, code: 1, messageId: 'mock-reg-sms-1' }
   })
 
   const req = makeJsonReq('http://localhost:3000/api/auth/register', 'POST', {
@@ -171,7 +172,7 @@ test('2. Account registration with Bangladeshi phone issues verification OTP', a
   assert.equal(res.headers.get('set-cookie'), null, 'No auth cookie set in Step 1')
 
   // Step 2: Submit with OTP code to complete registration
-  const match = capturedSms.message.match(/(\d{6})/)
+  const match = capturedSms.sms.match(/(\d{6})/)
   const otpCode = match ? match[1] : '123456'
   const step2Req = makeJsonReq('http://localhost:3000/api/auth/register', 'POST', {
     name: 'Jamal Ahmed',
@@ -399,10 +400,10 @@ test('11. Change password requires valid current password and revokes existing s
 
 test('12. Forgot & reset password OTP flow is non-enumerating and updates password', async () => {
   let capturedOtp = null
-  setBulkSmsMockTransport((payload) => {
-    const match = payload.message?.match(/\b\d{6}\b/)
+  setCloudSmsMockTransport((payload) => {
+    const match = payload.sms?.match(/\b\d{6}\b/)
     if (match) capturedOtp = match[0]
-    return { success: true, messageId: 'mock-reset-sms' }
+    return { success: true, code: 1, messageId: 'mock-reset-sms' }
   })
 
   // 12a: Non-existent phone returns 200 non-enumerating

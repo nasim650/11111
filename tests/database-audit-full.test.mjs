@@ -23,12 +23,13 @@ process.env.NODE_ENV = 'test'
 process.env.APP_SECRET = 'test-secret-key-at-least-32-chars-long-for-hmac'
 process.env.NEXTAUTH_SECRET = 'test-secret-key-at-least-32-chars-long-for-hmac'
 process.env.OTP_SECRET = 'test-secret-at-least-32-characters-long'
-process.env.BULKSMSBD_API_KEY = 'mock-test-key'
-process.env.BULKSMSBD_SENDER_ID = 'KHATI_KHADYO'
+process.env.SMS_PROVIDER = 'cloudsmsbd'
+process.env.CLOUDSMSBD_API_KEY = 'mock-test-key'
+process.env.CLOUDSMSBD_SENDER_ID = 'KHATI_KHADYO'
 process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000'
 
-const { setBulkSmsMockTransport } = await import('../src/lib/bulksmsbd.ts')
-setBulkSmsMockTransport(async () => ({ success: true, messageId: 'mock-msg' }))
+const { setCloudSmsMockTransport } = await import('../src/lib/cloudsmsbd.ts')
+setCloudSmsMockTransport(async () => ({ success: true, code: 1, messageId: 'mock-msg' }))
 
 const { POST: postRegister } = await import('../src/app/api/auth/register/route.ts')
 const { POST: postLogin } = await import('../src/app/api/auth/login/route.ts')

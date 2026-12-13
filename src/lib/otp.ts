@@ -1,11 +1,10 @@
 import crypto from 'crypto'
 import { db } from '@/lib/db'
 import { normalizePhone } from '@/lib/validation'
-import { sendBulkSms, isBulkSmsConfigured, BulkSmsError } from '@/lib/bulksmsbd'
 import { sendCloudSms, isCloudSmsConfigured, CloudSmsError } from '@/lib/cloudsmsbd'
 
 export type OtpPurpose = 'password_reset' | 'phone_verification'
-export type SmsProviderName = 'cloudsmsbd' | 'bulksmsbd' | 'generic'
+export type SmsProviderName = 'cloudsmsbd'
 
 const OTP_TTL_MS = 5 * 60 * 1000
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000
@@ -44,15 +43,10 @@ export function getSmsProvider(): SmsProviderName | null {
   const envProvider = process.env.SMS_PROVIDER?.trim().toLowerCase()
   if (envProvider) {
     if (envProvider === 'cloudsmsbd') return 'cloudsmsbd'
-    if (envProvider === 'bulksmsbd') return 'bulksmsbd'
-    if (envProvider === 'generic') return 'generic'
     throw new OtpDeliveryUnavailableError(`Unknown SMS provider configured: ${process.env.SMS_PROVIDER}`)
   }
 
-  // Backward compatibility when SMS_PROVIDER is not explicitly specified:
   if (isCloudSmsConfigured()) return 'cloudsmsbd'
-  if (isBulkSmsConfigured()) return 'bulksmsbd'
-  if (process.env.SMS_GATEWAY_URL && process.env.SMS_GATEWAY_URL.trim()) return 'generic'
 
   return null
 }
@@ -71,18 +65,6 @@ export function ensureOtpDeliveryConfigured(): void {
       }
       return
     }
-    if (envProvider === 'bulksmsbd') {
-      if (!isBulkSmsConfigured()) {
-        throw new OtpDeliveryUnavailableError('এসএমএস সেবা সাময়িকভাবে অনুপলব্ধ। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।')
-      }
-      return
-    }
-    if (envProvider === 'generic') {
-      if (!process.env.SMS_GATEWAY_URL?.trim()) {
-        throw new OtpDeliveryUnavailableError('এসএমএস সেবা সাময়িকভাবে অনুপলব্ধ। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।')
-      }
-      return
-    }
     throw new OtpDeliveryUnavailableError(`Unknown SMS provider configured: ${process.env.SMS_PROVIDER}`)
   }
 
@@ -92,10 +74,7 @@ export function ensureOtpDeliveryConfigured(): void {
   }
 
   const hasCloudSms = isCloudSmsConfigured()
-  const hasBulkSms = isBulkSmsConfigured()
-  const hasGenericGateway = Boolean(process.env.SMS_GATEWAY_URL && process.env.SMS_GATEWAY_URL.trim())
-
-  if (!hasCloudSms && !hasBulkSms && !hasGenericGateway) {
+  if (!hasCloudSms) {
     throw new OtpDeliveryUnavailableError('এসএমএস সেবা সাময়িকভাবে অনুপলব্ধ। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।')
   }
 }
@@ -145,51 +124,6 @@ async function deliverSmsOtp(phone: string, purpose: OtpPurpose, code: string): 
       }
       throw new OtpDeliveryUnavailableError('এসএমএস সেবা সাময়িকভাবে অনুপলব্ধ।')
     }
-  }
-
-  // 2. BulkSMSBD adapter (Backward compatible)
-  if (provider === 'bulksmsbd') {
-    try {
-      await sendBulkSms({ to: phone, message })
-      return
-    } catch (error) {
-      if (error instanceof BulkSmsError) {
-        throw new OtpDeliveryUnavailableError(error.message)
-      }
-      throw new OtpDeliveryUnavailableError('Unable to deliver the verification code right now')
-    }
-  }
-
-  // 3. Generic SMS Gateway Fallback
-  if (provider === 'generic') {
-    const endpoint = process.env.SMS_GATEWAY_URL
-    if (!endpoint) {
-      throw new OtpDeliveryUnavailableError('SMS OTP delivery has not been configured')
-    }
-    const token = process.env.SMS_GATEWAY_TOKEN
-    const sender = process.env.SMS_SENDER_ID
-    let response: Response
-    try {
-      response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          to: phone,
-          from: sender,
-          message,
-        }),
-      })
-    } catch {
-      throw new OtpDeliveryUnavailableError('Unable to reach the SMS service right now')
-    }
-
-    if (!response.ok) {
-      throw new OtpDeliveryUnavailableError('Unable to deliver the verification code right now')
-    }
-    return
   }
 
   // In test mode without explicit provider, allow mock passthrough
@@ -310,12 +244,6 @@ export function getSafeOtpDiagnostics(): SafeOtpDiagnostics {
   if (provider === 'cloudsmsbd') {
     providerConfigured = Boolean(process.env.CLOUDSMSBD_API_KEY && process.env.CLOUDSMSBD_API_KEY.trim())
     senderIdConfigured = Boolean(process.env.CLOUDSMSBD_SENDER_ID && process.env.CLOUDSMSBD_SENDER_ID.trim())
-  } else if (provider === 'bulksmsbd') {
-    providerConfigured = Boolean(process.env.BULKSMSBD_API_KEY && process.env.BULKSMSBD_API_KEY.trim())
-    senderIdConfigured = Boolean(process.env.BULKSMSBD_SENDER_ID && process.env.BULKSMSBD_SENDER_ID.trim())
-  } else if (provider === 'generic') {
-    providerConfigured = Boolean(process.env.SMS_GATEWAY_URL && process.env.SMS_GATEWAY_URL.trim())
-    senderIdConfigured = Boolean(process.env.SMS_SENDER_ID && process.env.SMS_SENDER_ID.trim())
   }
 
   return {
