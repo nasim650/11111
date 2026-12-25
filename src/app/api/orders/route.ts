@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getUserRoleFromRequest, getUserIdFromRequest, getUserFromRequest, isAdmin, getPaginationParams, paginatedResponse, generateOrderNumber } from '@/lib/utils'
 import { validateCheckout, validationError } from '@/lib/validation'
+import { invalidateCacheByPrefix } from '@/lib/cache'
 import { appendPaymentLog } from '@/lib/sslcommerz'
 
 export async function GET(request: NextRequest) {
@@ -59,8 +60,12 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  let clientRequestId: string | null = null
   try {
     const body = await request.json()
+    if (typeof body.clientRequestId === 'string' && body.clientRequestId.length > 0 && body.clientRequestId.length <= 64) {
+      clientRequestId = body.clientRequestId
+    }
     const validated = validateCheckout(body)
     if (!validated.ok) {
       return NextResponse.json(
@@ -90,6 +95,26 @@ export async function POST(request: NextRequest) {
           { status: 403 }
         )
       }
+    }
+
+    // Idempotency: a retried/double-clicked submission carrying the same
+    // clientRequestId returns the order created by the first attempt.
+    if (clientRequestId) {
+      const existingOrder = await db.order.findUnique({ where: { clientRequestId } })
+      if (existingOrder) {
+        return NextResponse.json({ success: true, data: existingOrder, deduplicated: true })
+      }
+    }
+
+    // Guest checkout must always carry recipient details. Validation only
+    // requires them when addressId is absent, but guests have no addresses —
+    // passing an arbitrary addressId used to create orders with a null
+    // recipient while still decrementing stock.
+    if (!userId && (!guestName || !guestPhone || !guestAddress)) {
+      return NextResponse.json(
+        { success: false, error: 'Guest checkout requires delivery name, phone, and address' },
+        { status: 400 }
+      )
     }
 
     // Get address if addressId provided
@@ -180,8 +205,10 @@ export async function POST(request: NextRequest) {
       shippingConfig[config.key] = config.value
     }
 
-    const freeShippingThreshold = Number(shippingConfig.free_shipping_threshold || shippingConfig.free_delivery_min) || 1500
-    const standardDeliveryCharge = Number(shippingConfig.standard_delivery_charge || shippingConfig.delivery_charge) || 60
+    // Canonical site-config keys (same ones the cart endpoints read) with
+    // defaults matching the seeded values: free delivery over ৳500, ৳60 charge.
+    const freeShippingThreshold = Number(shippingConfig.free_delivery_min) || 500
+    const standardDeliveryCharge = Number(shippingConfig.delivery_charge) || 60
     const expressDeliveryCharge = Number(shippingConfig.express_delivery_charge) || 120
 
     let deliveryCharge = standardDeliveryCharge
@@ -199,6 +226,7 @@ export async function POST(request: NextRequest) {
     // ─── Calculate discount server-side from coupon ──────────────────────
     let discountAmount = 0
     let validatedCouponCode: string | null = null
+    let validatedCouponUsageLimit: number | null = null
     if (couponCode) {
       const coupon = await db.coupon.findFirst({
         where: {
@@ -229,6 +257,7 @@ export async function POST(request: NextRequest) {
             discountAmount = coupon.value
           }
           validatedCouponCode = coupon.code
+          validatedCouponUsageLimit = coupon.usageLimit
 
         }
       } else {
@@ -289,18 +318,30 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // Increment coupon usage if applicable
+      // Claim coupon usage atomically: the where-clause enforces the usage
+      // limit so concurrent orders can never overshoot it (the earlier
+      // pre-check is advisory only — this is authoritative).
       if (validatedCouponCode) {
-        await tx.coupon.updateMany({
-          where: { code: validatedCouponCode, isActive: true },
+        const claimed = await tx.coupon.updateMany({
+          where: {
+            code: validatedCouponCode,
+            isActive: true,
+            ...(validatedCouponUsageLimit !== null
+              ? { usedCount: { lt: validatedCouponUsageLimit } }
+              : {}),
+          },
           data: { usedCount: { increment: 1 } },
         })
+        if (claimed.count === 0) {
+          throw new Error('Coupon usage limit has been reached')
+        }
       }
 
       const order = await tx.order.create({
         data: {
           orderNumber,
           invoiceNumber,
+          clientRequestId,
           userId: userId || null,
           guestName: guestName || (shippingAddress?.name as string) || null,
           guestPhone: guestPhone || (shippingAddress?.phone as string) || null,
@@ -405,8 +446,25 @@ export async function POST(request: NextRequest) {
 
 
 
+    // Stock changed inside the transaction — bust cached product reads.
+    await invalidateCacheByPrefix(['product'], ['products'])
+
     return NextResponse.json({ success: true, data: order }, { status: 201 })
   } catch (error) {
+    // Concurrent double-submit with the same idempotency key: the unique
+    // constraint rejected the second insert — return the first order.
+    if (
+      clientRequestId &&
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code?: string }).code === 'P2002'
+    ) {
+      const existingOrder = await db.order.findUnique({ where: { clientRequestId } })
+      if (existingOrder) {
+        return NextResponse.json({ success: true, data: existingOrder, deduplicated: true })
+      }
+    }
     console.error('Create order error:', error)
     return NextResponse.json(
       { success: false, error: 'Internal server error' },

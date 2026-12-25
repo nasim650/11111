@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Search,
@@ -190,7 +191,6 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false)
   const [compactMode, setCompactMode] = useState(false)
   const [menuItems, setMenuItems] = useState<MenuItemData[]>(defaultMenuItems)
-  const [categories, setCategories] = useState<CategoryData[]>([])
   const [announcementBanner, setAnnouncementBanner] =
     useState<AnnouncementBanner | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -292,22 +292,16 @@ export default function Navbar() {
     if (!siteConfig) loadSiteConfig()
   }, [siteConfig, loadSiteConfig])
 
-  // ── Load categories ──
-  useEffect(() => {
-    async function fetchCategories() {
-      try {
-        const res = await fetch('/api/categories?isActive=true&showInMenu=true&limit=20')
-        if (res.ok) {
-          const json = await res.json()
-          const cats = extractItems<CategoryData>(json)
-          setCategories(cats)
-        }
-      } catch {
-        // Use defaults
-      }
-    }
-    fetchCategories()
-  }, [])
+  // ── Load categories (TanStack Query: cached, deduped across mounts) ──
+  const { data: categories = [] } = useQuery({
+    queryKey: ['categories', 'menu'],
+    queryFn: async () => {
+      const res = await fetch('/api/categories?isActive=true&showInMenu=true&limit=20')
+      if (!res.ok) throw new Error('Failed to load categories')
+      return extractItems<CategoryData>(await res.json())
+    },
+    staleTime: 5 * 60 * 1000,
+  })
 
   // ── Load announcement banners ──
   useEffect(() => {
@@ -683,7 +677,7 @@ export default function Navbar() {
                   
                   <button
                     onClick={() => setTopBarVisible(false)}
-                    className="hover:opacity-80 transition-opacity ml-1 p-0.5 rounded hover:bg-white/10"
+                    className="hover:opacity-80 transition-opacity ml-1 p-2 -m-1 rounded hover:bg-white/10"
                     aria-label="Close announcement bar"
                   >
                     <X className="size-3.5" />
@@ -818,7 +812,7 @@ export default function Navbar() {
                 onFocus={() => {
                   setShowSearchDropdown(true)
                 }}
-                className={`rounded-none border-x-0 text-sm flex-1 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:border-emerald-400 transition-colors ${
+                className={`rounded-none border-x-0 text-sm flex-1 focus-visible:ring-2 focus-visible:ring-emerald-500/40 focus-visible:ring-inset focus-visible:border-emerald-400 transition-colors ${
                   compactMode ? 'h-9' : 'h-11'
                 }`}
               />
@@ -966,7 +960,7 @@ export default function Navbar() {
                                   </div>
                                 </div>
                                 <button
-                                  className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-destructive/10"
+                                  className="opacity-0 group-hover:opacity-100 transition-opacity p-2 -m-1 rounded hover:bg-destructive/10"
                                   onClick={() => removeFromCart(item.id)}
                                   aria-label="Remove item"
                                 >

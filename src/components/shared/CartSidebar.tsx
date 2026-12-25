@@ -165,7 +165,7 @@ export default function CartSidebar() {
       const res = await fetch('/api/coupons/validate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: couponCode, orderAmount: currentSubtotal }),
+        body: JSON.stringify({ code: couponCode, totalAmount: currentSubtotal }),
       })
       const data = await res.json()
 
@@ -176,7 +176,7 @@ export default function CartSidebar() {
       }
 
       setAppliedCoupon(data.data)
-      toast.success(`Coupon applied! You save ৳${data.data.discount.toLocaleString()}`)
+      toast.success(`Coupon applied! You save ${formatPrice(data.data.discount)}`)
     } catch {
       setCouponError('Failed to validate coupon')
       setAppliedCoupon(null)
@@ -433,7 +433,7 @@ export default function CartSidebar() {
                           <div className="flex items-start justify-between gap-1">
                             <h4 className="text-sm font-medium line-clamp-2 leading-tight">{item.productName}</h4>
                             <button
-                              className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground/50 hover:text-red-500 hover:bg-red-50 transition-all duration-150 opacity-0 group-hover/item:opacity-100 shrink-0"
+                              className="h-9 w-9 flex items-center justify-center rounded-md text-muted-foreground/50 hover:text-red-500 hover:bg-red-50 transition-all duration-150 opacity-0 group-hover/item:opacity-100 shrink-0"
                               onClick={() => handleRemove(item.id)}
                               aria-label="Remove item"
                             >
@@ -471,7 +471,7 @@ export default function CartSidebar() {
                           <div className="flex items-center justify-between mt-2">
                             <div className="flex items-center rounded-lg border bg-background overflow-hidden">
                               <button
-                                className="h-7 w-7 flex items-center justify-center hover:bg-primary/10 text-primary transition-all duration-150 active:scale-90"
+                                className="h-9 w-9 flex items-center justify-center hover:bg-primary/10 text-primary transition-all duration-150 active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed"
                                 onClick={() => handleQuantityChange(item.id, item.quantity - 1)}
                                 disabled={updatingId === item.id}
                                 aria-label="Decrease quantity"
@@ -483,12 +483,12 @@ export default function CartSidebar() {
                                 initial={{ scale: 1.3 }}
                                 animate={{ scale: 1 }}
                                 transition={{ type: 'spring', stiffness: 500, damping: 20 }}
-                                className="h-7 w-8 flex items-center justify-center text-sm font-semibold border-x"
+                                className="h-9 w-10 flex items-center justify-center text-sm font-semibold border-x"
                               >
                                 {qty}
                               </motion.span>
                               <button
-                                className="h-7 w-7 flex items-center justify-center hover:bg-primary/10 text-primary transition-all duration-150 active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed"
+                                className="h-9 w-9 flex items-center justify-center hover:bg-primary/10 text-primary transition-all duration-150 active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed"
                                 onClick={() => handleQuantityChange(item.id, item.quantity + 1)}
                                 disabled={updatingId === item.id || item.quantity >= item.stock}
                                 aria-label="Increase quantity"
@@ -499,7 +499,7 @@ export default function CartSidebar() {
 
                             {/* Delete button (always visible on mobile) */}
                             <button
-                              className="h-7 w-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-50 transition-all duration-150 active:scale-90 sm:opacity-0 sm:group-hover/item:opacity-100"
+                              className="h-9 w-9 flex items-center justify-center rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-50 transition-all duration-150 active:scale-90 sm:opacity-0 sm:group-hover/item:opacity-100"
                               onClick={() => handleRemove(item.id)}
                               aria-label="Remove item"
                             >
@@ -518,7 +518,7 @@ export default function CartSidebar() {
             <div className="px-6 py-3 border-t bg-muted/10">
               <button
                 type="button"
-                className="flex items-center justify-between w-full text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                className="flex items-center justify-between w-full text-sm font-medium text-muted-foreground hover:text-foreground transition-colors py-2 -my-2"
                 onClick={() => setCouponExpanded(!couponExpanded)}
               >
                 <div className="flex items-center gap-2">
@@ -552,13 +552,13 @@ export default function CartSidebar() {
                           <div className="flex items-center gap-2">
                             <Badge className="bg-emerald-600 text-white text-xs">{appliedCoupon.code}</Badge>
                             <span className="text-xs text-emerald-700 font-medium">
-                              -৳{appliedCoupon.discount.toLocaleString()}
+                              -{formatPrice(appliedCoupon.discount)}
                               {appliedCoupon.type === 'percentage' && ` (${appliedCoupon.value}%)`}
                             </span>
                           </div>
                           <button
                             onClick={handleRemoveCoupon}
-                            className="text-xs text-muted-foreground hover:text-red-500 transition-colors"
+                            className="text-xs text-muted-foreground hover:text-red-500 transition-colors py-2 -my-2"
                           >
                             Remove
                           </button>
@@ -573,13 +573,13 @@ export default function CartSidebar() {
                               setCouponError('')
                             }}
                             onKeyDown={(e) => e.key === 'Enter' && handleApplyCoupon()}
-                            className="h-9 text-sm flex-1"
+                            className="h-10 text-sm flex-1 rounded-xl"
                             autoFocus
                           />
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-9 px-3 shrink-0"
+                            className="h-10 px-3 shrink-0 rounded-xl"
                             onClick={handleApplyCoupon}
                             disabled={couponLoading || !couponCode.trim()}
                           >
@@ -673,7 +673,7 @@ export default function CartSidebar() {
                 </div>
                 <Separator />
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold">Estimated Total</span>
+                  <span className="font-semibold">Total</span>
                   <motion.span
                     key={estimatedTotal}
                     initial={totalAnimating ? { scale: 1.15, color: '#059669' } : { scale: 1 }}

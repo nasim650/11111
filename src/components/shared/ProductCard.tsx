@@ -37,8 +37,8 @@ interface ProductCardProps {
 
 export function ProductCardSkeleton() {
   return (
-    <Card className="overflow-hidden border-stone-100 rounded-xl bg-white shadow-sm">
-      <div className="relative aspect-square bg-stone-50 animate-pulse rounded-t-xl" />
+    <Card className="overflow-hidden border-stone-100 rounded-2xl bg-white shadow-sm">
+      <div className="relative aspect-square bg-stone-50 animate-pulse rounded-t-2xl" />
       <CardContent className="p-3 space-y-2">
         <div className="h-2 w-16 bg-stone-100 animate-pulse rounded" />
         <div className="h-4 w-full bg-stone-100 animate-pulse rounded" />
@@ -154,34 +154,48 @@ export default function ProductCard({ product }: ProductCardProps) {
 
   return (
     <Card
-      className="group/card cursor-pointer overflow-hidden border border-stone-200/60 rounded-xl bg-white transition-all duration-300 hover:shadow-xl hover:border-emerald-600/30 flex flex-col h-full relative"
+      className="group/card cursor-pointer overflow-hidden border border-stone-200/60 rounded-2xl bg-white shadow-sm transition-all duration-300 hover:shadow-xl hover:border-amber-600/30 flex flex-col h-full relative"
       onClick={() => navigate('product-detail', { id: product.id })}
     >
       {/* ── 1. HERO BOX (Image Only) ── */}
-      <div className="relative aspect-[4/3] w-full bg-stone-50 flex items-center justify-center shrink-0 overflow-hidden rounded-t-xl">
+      <div className="relative aspect-[4/3] w-full bg-stone-50 flex items-center justify-center shrink-0 overflow-hidden rounded-t-2xl">
         {imageUrl && !imgLoaded && (
           <div className="absolute inset-0 bg-stone-100 animate-pulse" />
         )}
 
         {imageUrl ? (
-          <Image
-            src={imageUrl}
-            alt={product.name}
-            fill
-            className={`object-cover object-center transition-transform duration-500 group-hover/card:scale-105 ${
-              imgLoaded ? 'opacity-100' : 'opacity-0'
-            }`}
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-            onError={() => setImgError(true)}
-            onLoad={() => setImgLoaded(true)}
-          />
+          imageUrl.startsWith('/') ? (
+            // Local art (repo SVGs) renders natively via <img> — bypasses
+            // the image optimizer entirely so cards can never fail to show
+            // local images. Visible immediately (no opacity gating).
+            <img
+              src={imageUrl}
+              alt={product.name}
+              className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 group-hover/card:scale-105"
+              loading="lazy"
+              onLoad={() => setImgLoaded(true)}
+              onError={() => setImgError(true)}
+            />
+          ) : (
+            <Image
+              src={imageUrl}
+              alt={product.name}
+              fill
+              className={`object-cover object-center transition-transform duration-500 group-hover/card:scale-105 ${
+                imgLoaded ? 'opacity-100' : 'opacity-0'
+              }`}
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              onError={() => setImgError(true)}
+              onLoad={() => setImgLoaded(true)}
+            />
+          )
         ) : (
           <Package className="h-10 w-10 text-stone-300" />
         )}
 
         {/* Badges */}
         {badge && (
-          <span className={`absolute top-1.5 left-1.5 z-10 text-[10px] font-bold px-1.5 py-0.5 rounded shadow-sm ${badge.style}`}>
+          <span className={`absolute top-1.5 left-1.5 z-10 text-[10px] font-bold px-1.5 py-0.5 rounded-md shadow-sm ${badge.style}`}>
             {badge.label}
           </span>
         )}
@@ -201,7 +215,7 @@ export default function ProductCard({ product }: ProductCardProps) {
             <motion.button
               whileTap={{ scale: 0.9 }}
               onClick={handleQuickView}
-              className="h-6 w-6 rounded-full bg-white/90 flex items-center justify-center shadow-sm text-slate-500 hover:text-emerald-700 md:opacity-0 md:group-hover/card:opacity-100 transition-all duration-200"
+              className="h-6 w-6 rounded-full bg-white/90 flex items-center justify-center shadow-sm text-slate-500 hover:text-amber-600 md:opacity-0 md:group-hover/card:opacity-100 transition-all duration-200"
             >
               <Eye className="h-3 w-3" />
             </motion.button>
@@ -221,7 +235,7 @@ export default function ProductCard({ product }: ProductCardProps) {
         <div className="flex flex-col w-full shrink-0">
           {/* Category */}
           <div className="flex items-center w-full mb-0.5">
-            <span className="text-[9px] text-slate-400 font-semibold truncate uppercase tracking-wider w-full text-left leading-none">
+            <span className="text-[9px] text-muted-foreground font-semibold truncate uppercase tracking-wider w-full text-left leading-none">
               {product.category?.name || 'Uncategorized'}
             </span>
           </div>
@@ -229,7 +243,7 @@ export default function ProductCard({ product }: ProductCardProps) {
           {/* Product Title with Marquee Animation */}
           <div 
             ref={titleContainerRef}
-            className="relative h-4 flex items-center w-full overflow-hidden shrink-0 group/title text-slate-800 font-bold text-xs md:text-sm transition-colors group-hover/card:text-emerald-700"
+            className="relative h-4 flex items-center w-full overflow-hidden shrink-0 group/title text-foreground font-bold text-xs md:text-sm transition-colors group-hover/card:text-amber-600"
           >
             <motion.span
               ref={titleTextRef}
@@ -262,7 +276,7 @@ export default function ProductCard({ product }: ProductCardProps) {
             <span className="text-sm md:text-base font-extrabold text-amber-600 leading-none">
               {formatPrice(effectivePrice)}
             </span>
-            <span className={`text-[10px] md:text-xs text-slate-400 line-through ${!hasDiscount ? 'invisible' : ''}`}>
+            <span className={`text-[10px] md:text-xs text-muted-foreground line-through decoration-muted-foreground ${!hasDiscount ? 'invisible' : ''}`}>
               {formatPrice(price)}
             </span>
             <span className={`text-[9px] font-bold text-emerald-700 bg-emerald-50/80 px-1.5 py-0.5 rounded ml-auto border border-emerald-100 ${!hasDiscount ? 'invisible' : ''}`}>
@@ -295,7 +309,7 @@ export default function ProductCard({ product }: ProductCardProps) {
 
             {/* Buy Now - Desktop Only, Equal Flex */}
             <Button
-              className="hidden md:flex flex-1 min-w-0 h-7 px-2 text-[10px] md:text-xs font-bold rounded-md shadow-sm bg-emerald-600 hover:bg-emerald-700 text-white"
+              className="hidden md:flex flex-1 min-w-0 h-7 px-2 text-[10px] md:text-xs font-bold rounded-md shadow-sm bg-amber-500 hover:bg-amber-600 text-white"
               disabled={outOfStock || loading}
               onClick={(e) => {
                 e.stopPropagation()

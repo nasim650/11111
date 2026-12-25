@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { getCachedData, invalidateCache } from '@/lib/cache'
+import { getCachedData, invalidateCacheByPrefix } from '@/lib/cache'
 import { getUserRoleFromRequest, isAdmin, slugify } from '@/lib/utils'
 import { deleteManagedMedia } from '@/lib/media'
 
@@ -27,6 +27,17 @@ export async function GET(
         { success: false, error: 'Product not found' },
         { status: 404 }
       )
+    }
+
+    // Non-admins only ever see active products (mirrors the list route).
+    if (product.status !== 'active') {
+      const role = await getUserRoleFromRequest(request).catch(() => null)
+      if (!isAdmin(role)) {
+        return NextResponse.json(
+          { success: false, error: 'Product not found' },
+          { status: 404 }
+        )
+      }
     }
 
     // Calculate review statistics
@@ -184,7 +195,7 @@ export async function PUT(
     const retainedUrls = new Set(product.images.map((image) => image.url))
     await deleteManagedMedia(existingImages.map((image) => image.url).filter((url) => !retainedUrls.has(url)))
 
-    await invalidateCache(['products'], ['products']);
+    await invalidateCacheByPrefix(['product'], ['products']);
     return NextResponse.json({ success: true, data: product })
   } catch (error) {
     console.error('Update product error:', error)
@@ -222,7 +233,7 @@ export async function DELETE(
       ...(product?.videos.flatMap((video) => [video.url, video.thumbnail]) ?? []),
     ])
 
-    await invalidateCache(['products'], ['products']);
+    await invalidateCacheByPrefix(['product'], ['products']);
     return NextResponse.json({ success: true, data: null })
   } catch (error) {
     console.error('Delete product error:', error)

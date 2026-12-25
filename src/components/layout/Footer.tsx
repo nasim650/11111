@@ -394,8 +394,14 @@ export default function Footer() {
                 </li>
               </ul>
 
-              {/* Map placeholder */}
-              <div className="mt-4 rounded-xl overflow-hidden border border-white/10 bg-white/5 h-28 relative group cursor-pointer hover:border-amber-400/30 transition-colors">
+              {/* Map link — real anchor so it's keyboard-reachable */}
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`View "${address}" on Google Maps`}
+                className="mt-4 block rounded-xl overflow-hidden border border-white/10 bg-white/5 h-28 relative group hover:border-amber-400/30 transition-colors"
+              >
                 <div className="absolute inset-0 flex items-center justify-center flex-col gap-1.5">
                   <MapPin className="size-6 text-amber-400/60 group-hover:text-amber-400 transition-colors" />
                   <span className="text-white/40 text-[11px] group-hover:text-white/60 transition-colors">
@@ -411,7 +417,7 @@ export default function Footer() {
                   </defs>
                   <rect width="100%" height="100%" fill="url(#map-grid)" />
                 </svg>
-              </div>
+              </a>
             </div>
           </div>
         </div>
@@ -429,7 +435,10 @@ export default function Footer() {
         <div className="w-full max-w-[1600px] mx-auto px-4 py-5">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
             {/* Copyright */}
-            <p className="text-white/40 text-xs">
+            {/* suppressHydrationWarning: currentYear is computed at render
+                time on both server and client — identical unless hydration
+                crosses New Year's midnight. */}
+            <p className="text-white/40 text-xs" suppressHydrationWarning>
               &copy; {currentYear} {siteName}. All rights reserved.
             </p>
 
@@ -467,7 +476,7 @@ export default function Footer() {
             exit={{ opacity: 0, y: 20, scale: 0.8 }}
             transition={{ duration: 0.2 }}
             onClick={scrollToTop}
-            className="fixed bottom-6 right-6 z-50 h-12 w-12 rounded-full bg-gradient-to-br from-emerald-600 to-emerald-700 text-white shadow-lg shadow-emerald-900/40 flex items-center justify-center hover:from-emerald-500 hover:to-emerald-600 hover:shadow-xl hover:scale-110 active:scale-95 transition-all duration-200 border border-emerald-400/20"
+            className="fixed bottom-24 right-6 lg:bottom-6 z-50 h-12 w-12 rounded-full bg-gradient-to-br from-emerald-600 to-emerald-700 text-white shadow-lg shadow-emerald-900/40 flex items-center justify-center hover:from-emerald-500 hover:to-emerald-600 hover:shadow-xl hover:scale-110 active:scale-95 transition-all duration-200 border border-emerald-400/20"
             aria-label="Back to top"
           >
             <ArrowUp className="h-5 w-5" />

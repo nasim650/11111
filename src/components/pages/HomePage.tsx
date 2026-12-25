@@ -5,6 +5,7 @@ import Image from 'next/image'
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   ShieldCheck,
   Truck,
   RefreshCw,
@@ -30,49 +31,7 @@ import { useAppStore, type PageName } from '@/lib/store'
 import { extractItems } from '@/lib/api'
 import ProductCard from '@/components/shared/ProductCard'
 import { toast } from 'sonner'
-
-// ── Types ──
-interface Banner {
-  id: string
-  title: string
-  subtitle?: string
-  desktopImage?: string
-  mobileImage?: string
-  ctaText?: string
-  ctaLink?: string
-  link?: string
-  bgColor?: string
-  location?: string
-}
-
-interface Category {
-  id: string
-  name: string
-  slug: string
-  image?: string
-  icon?: string
-  description?: string
-  showInHome?: boolean
-  bengaliName?: string
-}
-
-interface Product {
-  id: string
-  name: string
-  slug: string
-  price: number
-  discountPrice?: number | null
-  unit: string
-  stock: number
-  images?: Array<{ url: string; alt?: string }>
-  category?: { name: string; slug: string }
-  status?: string
-  isNewArrival?: boolean
-  isBestSeller?: boolean
-  isFeatured?: boolean
-
-  shortDescription?: string
-}
+import type { Banner, Category, Product, HomeInitialData } from '@/lib/home-data'
 
 // Bengali category names mapping
 const bengaliCategoryNames: Record<string, string> = {
@@ -119,7 +78,7 @@ function SectionHeader({
 }) {
   return (
     <div className="flex items-center justify-between mb-4">
-      <h2 className="text-base font-bold text-slate-900 tracking-tight">
+      <h2 className="text-lg md:text-xl font-bold text-foreground tracking-tight">
         {title}
       </h2>
       {onViewAll && (
@@ -179,7 +138,7 @@ function AnnouncementBar({ siteConfig }: { siteConfig: import('@/lib/store').Sit
   const promoText = siteConfig?.homepagePromoText || '100% Authentic Bangladeshi Products'
 
   return (
-    <div className="relative bg-gradient-to-r from-emerald-700 via-teal-600 to-emerald-700 text-white overflow-hidden">
+    <div className="relative bg-gradient-to-r from-emerald-800 via-emerald-700 to-emerald-800 text-white overflow-hidden">
       {/* Decorative pattern overlay */}
       <div className="absolute inset-0 opacity-10">
         <div
@@ -346,7 +305,7 @@ function HeroBannerCarousel({ banners, navigate }: {
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.2, duration: 0.5 }}
                   >
-                    <h1 className="text-lg sm:text-3xl md:text-5xl font-extrabold text-white mb-2 leading-tight drop-shadow-lg line-clamp-2">
+                    <h1 className="text-lg sm:text-3xl md:text-5xl font-extrabold text-white mb-2 leading-tight line-clamp-2">
                       {banners[currentBanner].title}
                     </h1>
                   </motion.div>
@@ -355,7 +314,7 @@ function HeroBannerCarousel({ banners, navigate }: {
                       initial={{ opacity: 0, y: 15 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.35, duration: 0.5 }}
-                      className="text-xs sm:text-base md:text-xl text-white/90 mb-4 drop-shadow max-w-lg line-clamp-2"
+                      className="text-xs sm:text-base md:text-xl text-white/90 mb-4 max-w-lg line-clamp-2"
                     >
                       {banners[currentBanner].subtitle}
                     </motion.p>
@@ -396,7 +355,7 @@ function HeroBannerCarousel({ banners, navigate }: {
               style={{ backgroundColor: banners[currentBanner].bgColor || '#1B4332' }}
             >
               <div className="text-center text-white px-6">
-                <h1 className="text-2xl sm:text-3xl md:text-5xl font-bold mb-3">
+                <h1 className="text-lg sm:text-3xl md:text-5xl font-bold mb-3">
                   {banners[currentBanner].title}
                 </h1>
                 {banners[currentBanner].subtitle && (
@@ -407,7 +366,7 @@ function HeroBannerCarousel({ banners, navigate }: {
                 {banners[currentBanner].ctaText && (
                   <Button
                     size="lg"
-                    className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-semibold mt-2 rounded-full"
+                    className="bg-amber-500 hover:bg-amber-600 text-white font-semibold mt-2 rounded-full"
                     onClick={() => {
                       const banner = banners[currentBanner]
                       if (banner.ctaLink) {
@@ -497,7 +456,7 @@ function CategorySection({ categories, navigate }: {
   const displayCategories = categories.slice(0, 10)
 
   return (
-    <section className="py-4 md:py-6 bg-[#FAF8F5] dark:bg-stone-950/30">
+    <section className="py-6 md:py-8 bg-stone-50 dark:bg-stone-950/30">
       <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
         {/* Compact Header: Left "Categories", Right "View All →" */}
         <div className="flex items-center justify-between mb-3 md:mb-4">
@@ -506,7 +465,7 @@ function CategorySection({ categories, navigate }: {
           </h2>
           <button
             onClick={() => navigate('products')}
-            className="text-xs md:text-sm font-bold text-amber-600 hover:text-amber-700 flex items-center gap-1 transition-colors"
+            className="text-xs font-semibold text-amber-600 hover:text-amber-700 flex items-center gap-1 transition-colors"
           >
             View All <ArrowRight className="h-3.5 w-3.5" />
           </button>
@@ -520,32 +479,44 @@ function CategorySection({ categories, navigate }: {
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: idx * 0.03, duration: 0.3 }}
-              className="group bg-white dark:bg-card border border-stone-200/70 dark:border-border/60 rounded-2xl p-2 sm:p-2.5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col items-center cursor-pointer w-[76px] min-w-[76px] md:w-full shrink-0 snap-center"
+              className="group bg-white dark:bg-card border border-stone-200/70 dark:border-border/60 rounded-2xl p-2 sm:p-2.5 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-200 flex flex-col items-center cursor-pointer w-[76px] min-w-[76px] md:w-full shrink-0 snap-center"
               onClick={() => navigate('products', { category: cat.slug })}
             >
               {/* Normalized Fixed Image Canvas */}
               <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-900/40 p-2 mb-1.5 flex items-center justify-center">
-                {cat.image ? (
-                  <Image
-                    src={cat.image}
-                    alt={cat.name}
-                    fill
-                    className="object-cover transition-transform duration-300 group-hover:scale-105"
-                    sizes="80px"
-                    onError={(e) => {
-                      const t = e.currentTarget as HTMLImageElement
-                      t.style.display = 'none'
-                    }}
-                  />
-                ) : (
-                  <div className="flex items-center justify-center h-full w-full bg-emerald-100 text-2xl rounded-xl">
-                    🍽️
-                  </div>
-                )}
+                {/* Emoji fallback sits behind: visible if the image is missing or fails */}
+                <div className="absolute inset-0 flex items-center justify-center bg-emerald-100 text-2xl">
+                  🍽️
+                </div>
+                {cat.image &&
+                  (cat.image.startsWith('/') ? (
+                    // Local art renders natively — no image-optimizer dependency.
+                    <img
+                      src={cat.image}
+                      alt={cat.name}
+                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none'
+                      }}
+                    />
+                  ) : (
+                    <Image
+                      src={cat.image}
+                      alt={cat.name}
+                      fill
+                      className="object-cover transition-transform duration-300 group-hover:scale-105"
+                      sizes="80px"
+                      onError={(e) => {
+                        const t = e.currentTarget as HTMLImageElement
+                        t.style.display = 'none'
+                      }}
+                    />
+                  ))}
               </div>
 
               {/* 1-Line Clean Category Title */}
-              <h3 className="font-bold text-xs text-center line-clamp-1 text-foreground group-hover:text-amber-600 transition-colors w-full">
+              <h3 className="font-bold text-xs text-center line-clamp-2 text-foreground group-hover:text-amber-600 transition-colors w-full">
                 {cat.name}
               </h3>
             </motion.button>
@@ -569,8 +540,17 @@ function DealOfTheDaySection({ product, navigate }: {
   const [adding, setAdding] = useState(false)
   const [added, setAdded] = useState(false)
 
-  // Stable "X% claimed" demo value (60–90%) picked once per mount
-  const claimedPct = useRef<number>(Math.floor(Math.random() * 31) + 60)
+  // Deterministic "X% claimed" demo value (60–90%) derived from the product
+  // id — identical on server and client, so SSR hydration can never
+  // mismatch. (Math.random() here previously produced a different value
+  // during hydration and broke the page with a React hydration error.)
+  const claimedPct = useMemo(() => {
+    let h = 0
+    for (let i = 0; i < product.id.length; i++) {
+      h = (h * 31 + product.id.charCodeAt(i)) >>> 0
+    }
+    return 60 + (h % 31)
+  }, [product.id])
 
   // Live countdown — tick every second until 23:59:59.999 today
   useEffect(() => {
@@ -632,7 +612,7 @@ function DealOfTheDaySection({ product, navigate }: {
     <section className="py-8 md:py-10 bg-white">
       <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
         <AnimatedSection>
-          <div className="relative rounded-3xl overflow-hidden border-2 border-amber-200 bg-gradient-to-br from-amber-50 via-orange-50 to-amber-50 shadow-sm">
+          <div className="relative rounded-3xl overflow-hidden border border-amber-200 bg-gradient-to-br from-amber-50 via-orange-50 to-amber-50 shadow-sm">
             {/* Decorative dotted pattern background */}
             <div
               className="absolute inset-0 opacity-30 pointer-events-none"
@@ -654,13 +634,25 @@ function DealOfTheDaySection({ product, navigate }: {
                   transition={{ duration: 0.5, ease: 'easeOut' }}
                   className="relative aspect-square w-full max-w-sm mx-auto rounded-2xl overflow-hidden bg-white shadow-xl ring-1 ring-amber-100"
                 >
-                  <Image
-                    src={imageUrl}
-                    alt={product.name}
-                    fill
-                    className="object-cover"
-                    sizes="(max-width: 768px) 100vw, 50vw"
-                  />
+                  {imageUrl.startsWith('/') ? (
+                    // Local art renders natively — no image-optimizer dependency.
+                    <img
+                      src={imageUrl}
+                      alt={product.name}
+                      className="absolute inset-0 h-full w-full object-cover"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none'
+                      }}
+                    />
+                  ) : (
+                    <Image
+                      src={imageUrl}
+                      alt={product.name}
+                      fill
+                      className="object-cover"
+                      sizes="(max-width: 768px) 100vw, 50vw"
+                    />
+                  )}
                   {/* Discount badge overlay */}
                   {hasDiscount && (
                     <div className="absolute top-3 left-3 bg-gradient-to-br from-amber-500 to-orange-600 text-white font-bold text-sm px-3 py-1.5 rounded-full shadow-lg flex items-center gap-1">
@@ -692,7 +684,7 @@ function DealOfTheDaySection({ product, navigate }: {
 
                 {/* Product name + short description */}
                 <div>
-                  <h2 className="text-2xl md:text-3xl font-extrabold text-foreground leading-tight">
+                  <h2 className="text-2xl md:text-3xl font-bold text-foreground leading-tight">
                     {product.name}
                   </h2>
                   <p className="text-sm text-muted-foreground mt-1 line-clamp-1">
@@ -703,7 +695,7 @@ function DealOfTheDaySection({ product, navigate }: {
 
                 {/* Price block */}
                 <div className="flex flex-wrap items-end gap-3">
-                  <span className="text-3xl md:text-4xl font-extrabold text-emerald-700">
+                  <span className="text-3xl md:text-4xl font-extrabold text-amber-600">
                     ৳{effectivePrice.toLocaleString()}
                   </span>
                   {hasDiscount && (
@@ -730,7 +722,7 @@ function DealOfTheDaySection({ product, navigate }: {
                     {countdownUnits.map((unit, idx) => (
                       <div key={unit.label} className="flex items-center gap-2">
                         <div className="flex flex-col items-center">
-                          <div className="bg-slate-900 text-white rounded-lg px-3 py-2 min-w-[56px] text-center text-2xl font-bold tabular-nums shadow-md">
+                          <div className="bg-amber-700 text-white rounded-lg px-3 py-2 min-w-[56px] text-center text-2xl font-bold tabular-nums shadow-md">
                             {unit.value}
                           </div>
                           <span className="text-[10px] text-muted-foreground mt-1 font-medium uppercase tracking-wide">
@@ -738,7 +730,7 @@ function DealOfTheDaySection({ product, navigate }: {
                           </span>
                         </div>
                         {idx < countdownUnits.length - 1 && (
-                          <span className="text-2xl font-bold text-slate-900 -mt-4">:</span>
+                          <span className="text-2xl font-bold text-amber-700 -mt-4">:</span>
                         )}
                       </div>
                     ))}
@@ -750,13 +742,13 @@ function DealOfTheDaySection({ product, navigate }: {
                   <div className="flex items-center justify-between text-xs mb-1.5">
                     <span className="text-muted-foreground font-medium">Stock status</span>
                     <span className="font-semibold text-amber-700">
-                      {claimedPct.current}% claimed
+                      {claimedPct}% claimed
                     </span>
                   </div>
                   <div className="h-2.5 w-full rounded-full bg-amber-100 overflow-hidden">
                     <motion.div
                       initial={{ width: 0 }}
-                      animate={{ width: `${claimedPct.current}%` }}
+                      animate={{ width: `${claimedPct}%` }}
                       transition={{ duration: 1, ease: 'easeOut' }}
                       className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500"
                     />
@@ -769,7 +761,7 @@ function DealOfTheDaySection({ product, navigate }: {
                     size="lg"
                     onClick={handleAddToCart}
                     disabled={adding || outOfStock}
-                    className="h-12 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold gap-2 sm:flex-1 shadow-md disabled:opacity-60"
+                    className="h-12 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold gap-2 sm:flex-1 shadow-md disabled:opacity-60"
                   >
                     {adding ? (
                       <>
@@ -830,10 +822,10 @@ function FlashSaleSection({ products, navigate, siteConfig }: {
   const flashSaleSubtitle = flashConfig.subtitle
 
   return (
-    <section className="py-4 bg-emerald-900 text-white relative overflow-hidden">
+    <section className="py-6 bg-emerald-900 text-white relative overflow-hidden">
       <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
         {/* Compact single-row header */}
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <Flame className="h-4 w-4 text-amber-400" />
             <h2 className="text-sm font-bold text-white">{flashSaleTitle}</h2>
@@ -903,8 +895,8 @@ function BestSellersSection({ products, navigate }: {
               >
                 {/* Top-Right Badge: Best Selling */}
                 <div className="absolute top-3 right-3 z-10">
-                  <span className="inline-flex items-center gap-1 bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-sm">
-                    🔥 Best Selling
+                  <span className="inline-flex items-center gap-1 bg-amber-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-sm">
+                    Best Selling
                   </span>
                 </div>
 
@@ -931,13 +923,13 @@ function BestSellersSection({ products, navigate }: {
                       ৳{effectivePrice.toLocaleString()}
                     </span>
                     {hasDiscount && (
-                      <span className="text-sm text-muted-foreground line-through decoration-red-400">
+                      <span className="text-sm text-muted-foreground line-through decoration-muted-foreground">
                         ৳{p.price.toLocaleString()}
                       </span>
                     )}
                   </div>
                   {hasDiscount && (
-                    <span className="inline-block px-2.5 py-0.5 rounded-md bg-emerald-500 text-white text-[10px] font-bold">
+                    <span className="inline-block px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-100 text-[10px] font-bold">
                       Save ৳{savingsAmount.toLocaleString()}
                     </span>
                   )}
@@ -968,7 +960,7 @@ function BestSellersSection({ products, navigate }: {
                       }}
                     >
                       <ShoppingCart className="size-3.5 text-amber-500" />
-                      Add To Cart
+                      Add to Cart
                     </Button>
                     <Button
                       size="sm"
@@ -994,7 +986,7 @@ function BestSellersSection({ products, navigate }: {
                       }}
                     >
                       <ShoppingCart className="size-3.5" />
-                      Buy now
+                      Buy Now
                     </Button>
                   </div>
                 </div>
@@ -1104,7 +1096,7 @@ function TrustSection() {
               <div className="h-[2px] w-8 bg-emerald-600/30" />
             </div>
             <h2 className="text-2xl md:text-3xl font-bold">Why Choose Khati Khadyo?</h2>
-            <p className="text-sm text-emerald-700/60 font-medium mt-1">কেন খাঁটি খাদ্য বেছে নেবেন?</p>
+            <p className="text-sm text-muted-foreground font-medium mt-1">কেন খাঁটি খাদ্য বেছে নেবেন?</p>
           </div>
         </AnimatedSection>
 
@@ -1178,10 +1170,10 @@ function SeasonalCollectionSection({ navigate }: { navigate: (page: PageName, pa
     <AnimatedSection className="py-8 bg-white border-t border-stone-100">
       <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-10">
-          <Badge className="bg-amber-100 text-amber-800 border-amber-200 mb-2 font-semibold">
+          <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 mb-2 font-semibold">
             বাংলাদেশি বিশেষ কালেকশন
           </Badge>
-          <h2 className="text-2xl md:text-3xl font-extrabold text-foreground">
+          <h2 className="text-2xl md:text-3xl font-bold text-foreground">
             Seasonal & Signature Collections
           </h2>
           <p className="text-sm text-muted-foreground mt-1">
@@ -1193,7 +1185,7 @@ function SeasonalCollectionSection({ navigate }: { navigate: (page: PageName, pa
           {collections.map((item) => (
             <motion.div
               key={item.title}
-              whileHover={{ y: -4 }}
+              whileHover={{ y: -3 }}
               className={`p-6 rounded-2xl bg-gradient-to-br ${item.bg} border shadow-sm hover:shadow-md transition-all flex flex-col justify-between cursor-pointer`}
               onClick={() => navigate('products', { category: item.link })}
             >
@@ -1204,7 +1196,7 @@ function SeasonalCollectionSection({ navigate }: { navigate: (page: PageName, pa
                     {item.tag}
                   </Badge>
                 </div>
-                <h3 className="font-bold text-lg text-foreground line-clamp-1">{item.title}</h3>
+                <h3 className="font-bold text-lg text-foreground line-clamp-2 leading-snug">{item.title}</h3>
                 <p className="text-xs text-muted-foreground mt-0.5 font-medium">{item.subtitle}</p>
               </div>
               <div className="mt-6 flex items-center gap-1 text-xs font-bold text-emerald-800">
@@ -1251,7 +1243,7 @@ function CustomerReviewsSection() {
           <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 mb-2 font-semibold">
             গ্রাহকদের সন্তুষ্টি
           </Badge>
-          <h2 className="text-2xl md:text-3xl font-extrabold text-foreground">
+          <h2 className="text-2xl md:text-3xl font-bold text-foreground">
             What Our Customers Say
           </h2>
           <p className="text-sm text-muted-foreground mt-1">
@@ -1313,12 +1305,12 @@ function FAQSection() {
 
   return (
     <AnimatedSection className="py-8 bg-white border-t border-stone-100">
-      <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 max-w-3xl">
+      <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-10">
           <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 mb-2 font-semibold">
             সাধারণ প্রশ্ন উত্তর
           </Badge>
-          <h2 className="text-2xl md:text-3xl font-extrabold text-foreground">
+          <h2 className="text-2xl md:text-3xl font-bold text-foreground">
             Frequently Asked Questions
           </h2>
           <p className="text-sm text-muted-foreground mt-1">Everything you need to know about shopping with us</p>
@@ -1337,9 +1329,9 @@ function FAQSection() {
                   className="w-full p-4 text-left font-bold text-sm md:text-base text-foreground flex items-center justify-between gap-4"
                   onClick={() => setOpenIndex(isOpen ? null : i)}
                 >
-                  <span>{faq.q}</span>
-                  <span className={`h-6 w-6 rounded-full bg-white flex items-center justify-center border text-xs transition-transform ${isOpen ? 'rotate-180 bg-emerald-50 text-emerald-700' : ''}`}>
-                    ▼
+                  <span className="min-w-0">{faq.q}</span>
+                  <span className={`h-6 w-6 shrink-0 rounded-full bg-white flex items-center justify-center border transition-transform ${isOpen ? 'rotate-180 bg-emerald-50 text-emerald-700' : ''}`}>
+                    <ChevronDown className="h-3.5 w-3.5" />
                   </span>
                 </button>
                 <AnimatePresence>
@@ -1371,12 +1363,8 @@ function HomeLoadingSkeleton() {
     <div className="space-y-0">
       {/* Announcement bar skeleton */}
       <Skeleton className="h-9 w-full rounded-none" />
-      {/* Hero skeleton */}
-      <Skeleton className="h-64 md:h-[440px] w-full rounded-none" />
-      {/* Search skeleton */}
-      <div className="py-8 px-4">
-        <Skeleton className="h-12 max-w-2xl mx-auto rounded-full" />
-      </div>
+      {/* Hero skeleton — mirrors the real hero's responsive heights */}
+      <Skeleton className="h-52 sm:h-72 md:h-[400px] lg:h-[480px] w-full rounded-none" />
       {/* Category skeleton */}
       <div className="py-14">
         <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
@@ -1392,10 +1380,10 @@ function HomeLoadingSkeleton() {
       </div>
       {/* Flash sale skeleton */}
       <Skeleton className="h-72 w-full rounded-none" />
-      {/* Products skeleton */}
+      {/* Products skeleton — mirrors the real grid (2/3/5/6 cols) */}
       <div className="py-14">
         <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4 lg:gap-6">
             {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} className="h-72 rounded-xl" />
             ))}
@@ -1407,21 +1395,36 @@ function HomeLoadingSkeleton() {
 }
 
 // ── Main Component ──
-export default function HomePage() {
-  const [allFetchedProducts, setAllFetchedProducts] = useState<Product[]>([])
+export default function HomePage({ initialData }: { initialData?: HomeInitialData }) {
+  // Server-provided seed (RSC fetch) — when present, the initial client
+  // fetch waterfall is skipped entirely: sections render immediately from
+  // the same data that is already in the server-rendered HTML.
+  const seeded = Boolean(initialData)
+  const seedProducts = initialData?.products ?? []
+
+  const [allFetchedProducts, setAllFetchedProducts] = useState<Product[]>(seedProducts)
   const { navigate, setSearchQuery, siteConfig } = useAppStore()
   const recentlyViewed = useAppStore((s) => s.recentlyViewed || [])
-  const [heroBanners, setHeroBanners] = useState<Banner[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
-  const [discountProducts, setDiscountProducts] = useState<Product[]>([])
+  const [heroBanners, setHeroBanners] = useState<Banner[]>(initialData?.banners ?? [])
+  const [categories, setCategories] = useState<Category[]>(initialData?.categories ?? [])
+  const [discountProducts, setDiscountProducts] = useState<Product[]>(() =>
+    seeded ? seedProducts.filter((p) => p.discountPrice != null && p.discountPrice < p.price) : []
+  )
   const [flashSaleProducts, setFlashSaleProducts] = useState<Product[]>([])
-  const [featuredProducts, setFeaturedProducts] = useState<Product[]>([])
-  const [bestSellers, setBestSellers] = useState<Product[]>([])
-  const [newArrivals, setNewArrivals] = useState<Product[]>([])
+  const [featuredProducts, setFeaturedProducts] = useState<Product[]>(() =>
+    seeded ? seedProducts.filter((p) => p.isFeatured || p.status === 'active').slice(0, 8) : []
+  )
+  const [bestSellers, setBestSellers] = useState<Product[]>(() =>
+    seeded ? seedProducts.filter((p) => p.isBestSeller).slice(0, 8) : []
+  )
+  const [newArrivals, setNewArrivals] = useState<Product[]>(() =>
+    seeded ? seedProducts.filter((p) => p.isNewArrival).slice(0, 8) : []
+  )
   const [recentProducts, setRecentProducts] = useState<Product[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!seeded)
 
   useEffect(() => {
+    if (seeded) return // server data already seeded every section
     async function loadAll() {
       try {
         const [bannersRes, catsRes, prodsRes] = await Promise.all([
@@ -1456,7 +1459,7 @@ export default function HomePage() {
       }
     }
     loadAll()
-  }, [])
+  }, [seeded])
 
   useEffect(() => {
     if (!recentlyViewed || recentlyViewed.length === 0) {

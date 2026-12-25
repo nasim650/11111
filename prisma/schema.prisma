@@ -178,7 +178,9 @@ model ProductVideo {
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
 
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
 }
 
 // ─── Banners ──────────────────────────────────────────────────────────────
@@ -265,6 +267,8 @@ model CartItem {
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([sessionId])
+  @@index([productId])
 }
 
 // ─── Addresses ─────────────────────────────────────────────────────────────
@@ -290,6 +294,7 @@ model Address {
 model Order {
   id              String      @id @default(cuid())
   orderNumber     String      @unique
+  clientRequestId String?     @unique // idempotency key: retries of the same checkout submission return the same order
   userId          String?
   guestName       String?
   guestPhone      String?
@@ -304,6 +309,11 @@ model Order {
   orderStatus     String      @default("pending")
   orderNote       String?
   couponCode      String?
+  reservationExpiresAt DateTime?              // Expiry timestamp for pending online checkout reservation (30 mins)
+  stockReserved        Boolean   @default(true) // True while product inventory is reserved; False once restored or finalized
+  couponReleased       Boolean   @default(false)// True once coupon usage reservation has been reversed/released
+  guestAccessTokenHash String?              // SHA-256 hash of opaque guest access token for order confirmation
+  guestAccessExpiresAt DateTime?            // Expiration timestamp for guest order view cookie (7 days)
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
@@ -323,6 +333,9 @@ model Order {
   @@index([userId])
   @@index([orderStatus])
   @@index([createdAt])
+  @@index([reservationExpiresAt])
+  @@index([paymentStatus])
+  @@index([guestAccessTokenHash])
 }
 
 model OrderItem {
@@ -350,7 +363,7 @@ model Payment {
   userId          String?
   method          String
   gateway         String?
-  transactionId   String?
+  transactionId   String?   @unique
   status          String    @default("pending")
   amount          Float
   gatewayResponse String?
@@ -504,6 +517,9 @@ model MediaFile {
   folder    String   @default("general")
   alt       String?
   createdAt DateTime @default(now())
+
+  @@index([folder])
+  @@index([createdAt])
 }
 
 // ─── Audit Log ─────────────────────────────────────────────────────────────
@@ -628,7 +644,7 @@ model LoyaltyPoint {
   userId      String
   points      Int                            // Positive for earning, negative for redemption
   balance     Int                            // Running balance after this transaction
-  type        String                         // earn, redeem, expire, bonus
+  type        String                         // earn, redeem, expire, bonus, refund
   description String
   orderId     String?
   expiresAt   DateTime?

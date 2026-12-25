@@ -38,8 +38,12 @@ export function generateOrderNumber(): string {
  * Parse pagination params from request URL
  */
 export function getPaginationParams(url: URL) {
-  const page = Math.max(1, parseInt(url.searchParams.get('page') || '1'))
-  const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get('limit') || '10')))
+  const pageRaw = parseInt(url.searchParams.get('page') || '1', 10)
+  const limitRaw = parseInt(url.searchParams.get('limit') || '10', 10)
+  // Non-numeric input yields NaN — fall back to defaults instead of
+  // propagating NaN into Prisma (skip: NaN -> 500).
+  const page = Number.isFinite(pageRaw) ? Math.max(1, pageRaw) : 1
+  const limit = Number.isFinite(limitRaw) ? Math.min(100, Math.max(1, limitRaw)) : 10
   const skip = (page - 1) * limit
   return { page, limit, skip }
 }
@@ -93,10 +97,12 @@ export async function getUserFromRequest(request: Request): Promise<{ userId: st
   const { db } = await import('@/lib/db')
   const user = await db.user.findUnique({
     where: { id: payload.userId },
-    select: { id: true, role: true, sessionVersion: true }
+    select: { id: true, role: true, sessionVersion: true, isActive: true }
   })
 
-  if (!user || user.sessionVersion !== payload.sessionVersion) return null
+  // Deactivated (banned) users fail authentication immediately — without
+  // this check a ban only took effect after the 7-day JWT expired.
+  if (!user || user.sessionVersion !== payload.sessionVersion || !user.isActive) return null
   return { userId: user.id, role: user.role }
 }
 

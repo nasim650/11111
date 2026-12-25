@@ -60,9 +60,19 @@ export default function CheckoutPage() {
   const [couponCode, setCouponCode] = useState('')
   const [discount, setDiscount] = useState(0)
   const [placing, setPlacing] = useState(false)
+  // Idempotency key for this checkout attempt: a double-click or a retry
+  // after a transient failure resubmits the SAME key, so the server
+  // returns the already-created order instead of creating a duplicate.
+  // A remount (next checkout) generates a fresh key.
+  const [idemKey] = useState(() =>
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `ck-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
+  )
   const [currentStep, setCurrentStep] = useState(1)
   const [maxReachedStep, setMaxReachedStep] = useState(1)
   const [couponApplied, setCouponApplied] = useState(false)
+  const [couponLoading, setCouponLoading] = useState(false)
   const [termsAccepted, setTermsAccepted] = useState(true)
   const [formErrors, setFormErrors] = useState<Record<string, string>>({})
   const [showCouponInput, setShowCouponInput] = useState(true)
@@ -173,7 +183,8 @@ export default function CheckoutPage() {
 
   // ─── Coupon ───────────────────────────────────────────────────────────────
   const handleApplyCoupon = async () => {
-    if (!couponCode.trim()) return
+    if (!couponCode.trim() || couponLoading) return
+    setCouponLoading(true)
     try {
       const res = await fetch('/api/coupons/validate', {
         method: 'POST',
@@ -185,9 +196,15 @@ export default function CheckoutPage() {
         toast.error(data.error || 'Invalid coupon code')
         return
       }
-      const discountAmount = data.type === 'percentage'
-        ? Math.min(sub * (data.value / 100), data.maxDiscount || Infinity)
-        : data.value
+      // The API returns { success, data: { type, value, discount, ... } } —
+      // prefer the server-computed discount (clamped + rounded).
+      const couponData = data?.data ?? data
+      const serverDiscount = Number(couponData?.discount)
+      const discountAmount = Number.isFinite(serverDiscount) && serverDiscount >= 0
+        ? serverDiscount
+        : couponData?.type === 'percentage'
+          ? Math.min(sub * (Number(couponData?.value) / 100), Number(couponData?.maxDiscount) || Infinity)
+          : Number(couponData?.value) || 0
       setDiscount(discountAmount)
       setCouponApplied(true)
       toast.success('Coupon applied successfully!', {
@@ -195,6 +212,8 @@ export default function CheckoutPage() {
       })
     } catch {
       toast.error('Failed to validate coupon code')
+    } finally {
+      setCouponLoading(false)
     }
   }
 
@@ -332,6 +351,7 @@ export default function CheckoutPage() {
         discountAmount: discount,
         deliveryCharge: shipping,
         totalAmount: total,
+        clientRequestId: idemKey,
         items: cartItems.map((item) => ({
           productId: item.productId,
           productName: item.productName,
@@ -411,7 +431,7 @@ export default function CheckoutPage() {
             <div className="h-24 w-24 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-6">
               <ShoppingBag className="h-12 w-12 text-primary" />
             </div>
-            <h2 className="text-2xl font-bold mb-2">Your shopping cart is empty</h2>
+            <h2 className="text-2xl font-bold mb-2">Your cart is empty</h2>
             <p className="text-muted-foreground mb-6 text-sm">Explore our premium organic products and add items to your cart before proceeding to checkout.</p>
             <Button onClick={() => navigate('products')} className="rounded-xl px-8 h-12 shadow-sm font-semibold">
               Browse Products
@@ -496,7 +516,7 @@ export default function CheckoutPage() {
       )}
       <Separator />
       <div className="flex justify-between items-center pt-1">
-        <span className="font-semibold text-base">Grand Total</span>
+        <span className="font-semibold text-base">Total</span>
         <motion.span
           key={total}
           initial={{ scale: 1.05 }}
@@ -521,10 +541,10 @@ export default function CheckoutPage() {
     <div className="space-y-2">
       <button
         type="button"
-        className="flex items-center justify-between w-full text-left"
+        className="flex items-center justify-between w-full text-left py-2 -my-2"
         onClick={() => setShowCouponInput(!showCouponInput)}
       >
-        <Label className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5 cursor-pointer">
+        <Label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5 cursor-pointer">
           <Tag className="h-3.5 w-3.5 text-primary" />
           Have a Coupon Code?
         </Label>
@@ -575,9 +595,17 @@ export default function CheckoutPage() {
                 <Button
                   variant="outline"
                   onClick={handleApplyCoupon}
+                  disabled={couponLoading || !couponCode.trim()}
                   className="h-10 border-primary/30 text-primary hover:bg-primary/5 font-semibold px-5 rounded-xl"
                 >
-                  Apply
+                  {couponLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                      Applying…
+                    </>
+                  ) : (
+                    'Apply'
+                  )}
                 </Button>
               </div>
             )}
@@ -642,8 +670,8 @@ export default function CheckoutPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-muted/20 pb-12">
-      {/* Compact Header */}
-      <div className="bg-background border-b sticky top-0 z-30 shadow-sm">
+      {/* Compact Header — offset below the sticky navbar (z-50, ~64px) */}
+      <div className="bg-background border-b sticky top-16 z-30 shadow-sm">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity" onClick={() => navigate('home')}>
             {siteConfig?.logo ? (
@@ -782,7 +810,7 @@ export default function CheckoutPage() {
                                             setEditingAddressId(addr.id)
                                             setShowAddAddress(false)
                                           }}
-                                          className="text-primary hover:underline font-medium flex items-center gap-1"
+                                          className="text-primary hover:underline font-medium flex items-center gap-1 py-2 -my-2"
                                         >
                                           <Edit2 className="h-3 w-3" /> Edit
                                         </button>
@@ -790,7 +818,7 @@ export default function CheckoutPage() {
                                           <button
                                             type="button"
                                             onClick={(e) => handleSetDefaultAddress(addr.id, e)}
-                                            className="text-muted-foreground hover:text-foreground font-medium"
+                                            className="text-muted-foreground hover:text-foreground font-medium py-2 -my-2"
                                           >
                                             Set Default
                                           </button>
@@ -798,7 +826,7 @@ export default function CheckoutPage() {
                                         <button
                                           type="button"
                                           onClick={(e) => handleDeleteAddress(addr.id, e)}
-                                          className="text-red-500 hover:text-red-600 font-medium flex items-center gap-1"
+                                          className="text-red-500 hover:text-red-600 font-medium flex items-center gap-1 py-2 -my-2"
                                         >
                                           <Trash2 className="h-3 w-3" /> Remove
                                         </button>
@@ -977,7 +1005,7 @@ export default function CheckoutPage() {
                   <Card className="shadow-sm rounded-2xl border">
                     <CardContent className="pt-5 space-y-4">
                       <div>
-                        <Label className="text-xs font-semibold text-muted-foreground mb-1 block">
+                        <Label className="text-xs font-medium text-muted-foreground mb-1 block">
                           Delivery Note / Special Instructions (Optional)
                         </Label>
                         <Textarea
@@ -997,13 +1025,28 @@ export default function CheckoutPage() {
                         />
                         <Label htmlFor="terms" className="text-xs text-muted-foreground cursor-pointer leading-relaxed">
                           I agree to the{' '}
-                          <span onClick={() => navigate('terms')} className="text-primary hover:underline font-medium">
-                            Terms & Conditions
-                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault()
+                              navigate('terms')
+                            }}
+                            className="text-primary hover:underline font-medium"
+                          >
+                            Terms &amp; Conditions
+                          </button>
                           {' '}and{' '}
-                          <span onClick={() => navigate('delivery-policy')} className="text-primary hover:underline font-medium">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault()
+                              navigate('delivery-policy')
+                            }}
+                            className="text-primary hover:underline font-medium"
+                          >
                             Delivery Policy
-                          </span>.
+                          </button>
+                          .
                         </Label>
                       </div>
                       {formErrors.terms && (
@@ -1124,7 +1167,7 @@ export default function CheckoutPage() {
 
                       {/* Item List Review */}
                       <div className="pt-2">
-                        <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
+                        <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
                           Order Items ({totalItems()})
                         </h4>
                         {renderSummaryItems(true)}
@@ -1179,7 +1222,10 @@ export default function CheckoutPage() {
       </div>
 
       {/* Mobile Sticky Bottom Summary Bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 lg:hidden bg-background border-t p-3 shadow-lg flex items-center justify-between">
+      <div
+        className="fixed bottom-0 left-0 right-0 z-40 lg:hidden bg-background border-t p-3 shadow-lg flex items-center justify-between"
+        style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom))' }}
+      >
         <div>
           <p className="text-[10px] text-muted-foreground">Total Payable</p>
           <p className="text-lg font-bold text-primary">{formatPrice(total)}</p>

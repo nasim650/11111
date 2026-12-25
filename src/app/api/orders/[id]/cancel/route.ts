@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getUserIdFromRequest, getUserRoleFromRequest, isAdmin } from '@/lib/utils'
+import { invalidateCacheByPrefix } from '@/lib/cache'
 
 // Order tracking timeline steps
 const TRACKING_STEPS = [
@@ -18,6 +19,8 @@ function getOrderStep(status: string): number {
     pending: 1,
     confirmed: 1,
     processing: 2,
+    packed: 2,
+    ready_to_ship: 3,
     shipped: 3,
     out_for_delivery: 4,
     delivered: 5,
@@ -80,6 +83,15 @@ export async function POST(
       )
     }
 
+    // Cancellation requires authentication (null caller must never match a
+    // guest order's null userId).
+    if (!userId) {
+      return NextResponse.json(
+        { success: false, error: 'Authentication required' },
+        { status: 401 }
+      )
+    }
+
     // Non-admin users can only cancel their own orders
     if (!isAdmin(role) && order.userId !== userId) {
       return NextResponse.json(
@@ -88,7 +100,8 @@ export async function POST(
       )
     }
 
-    // Validate order can be cancelled (not shipped yet)
+    // Friendly pre-check; the authoritative gate is the conditional flip
+    // inside the transaction below (protects against concurrent cancels).
     const nonCancellableStatuses = ['shipped', 'out_for_delivery', 'delivered', 'cancelled', 'returned']
     if (nonCancellableStatuses.includes(order.orderStatus)) {
       return NextResponse.json(
@@ -97,15 +110,87 @@ export async function POST(
       )
     }
 
-    // Update order status to cancelled
-    const updatedOrder = await db.order.update({
+    // All-or-nothing cancellation: conditional status flip + stock restore +
+    // coupon release + status-history entry must succeed together, so a crash
+    // can never leave a cancelled order with unrestored stock, and two
+    // concurrent cancels can never double-restock.
+    class OrderCancelRaceError extends Error {}
+
+    try {
+      await db.$transaction(async (tx) => {
+        const flipped = await tx.order.updateMany({
+          where: { id, orderStatus: { notIn: nonCancellableStatuses } },
+          data: {
+            orderStatus: 'cancelled',
+            orderNote: reason
+              ? `${order.orderNote || ''}\nCancellation reason: ${reason}`.trim()
+              : order.orderNote,
+          },
+        })
+        if (flipped.count === 0) {
+          throw new OrderCancelRaceError()
+        }
+
+        // Restore stock for cancelled order items
+        for (const item of order.items) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: { stock: { increment: item.quantity } },
+          })
+        }
+        if (order.couponCode) {
+          await tx.coupon.updateMany({
+            where: { code: order.couponCode, usedCount: { gt: 0 } },
+            data: { usedCount: { decrement: 1 } },
+          })
+        }
+
+        // Refund loyalty points redeemed at checkout (1 point = 1 taka),
+        // mirroring the deduction recorded at order creation.
+        if (order.loyaltyDiscountAmount > 0 && order.userId) {
+          const points = Math.round(order.loyaltyDiscountAmount)
+          const updatedUser = await tx.user.update({
+            where: { id: order.userId },
+            data: { loyaltyBalance: { increment: points } },
+            select: { loyaltyBalance: true },
+          })
+          await tx.loyaltyPoint.create({
+            data: {
+              userId: order.userId,
+              points,
+              balance: updatedUser.loyaltyBalance,
+              type: 'refund',
+              description: `Points refunded for cancelled order ${order.orderNumber}`,
+              orderId: order.id,
+            },
+          })
+        }
+
+        await tx.orderStatusHistory.create({
+          data: {
+            orderId: id,
+            status: 'cancelled',
+            note: reason ? `Cancelled: ${reason}` : 'Cancelled by customer',
+            changedBy: userId,
+          },
+        })
+      })
+    } catch (e) {
+      if (e instanceof OrderCancelRaceError) {
+        return NextResponse.json(
+          { success: false, error: 'Order has already been cancelled or advanced and can no longer be cancelled.' },
+          { status: 400 }
+        )
+      }
+      throw e
+    }
+
+    // Stock and coupon counts changed — bust cached product reads so the
+    // restored stock is visible immediately (product:<id> keys hold stock).
+    await invalidateCacheByPrefix(['product'], ['products'])
+
+    const updatedOrder = await db.order.findUnique({
       where: { id },
-      data: {
-        orderStatus: 'cancelled',
-        orderNote: reason
-          ? `${order.orderNote || ''}\nCancellation reason: ${reason}`.trim()
-          : order.orderNote,
-      },
       include: {
         items: {
           include: {
@@ -128,18 +213,11 @@ export async function POST(
       },
     })
 
-    // Restore stock for cancelled order items
-    for (const item of order.items) {
-      await db.product.update({
-        where: { id: item.productId },
-        data: { stock: { increment: item.quantity } }
-      })
-    }
-    if (order.couponCode) {
-      await db.coupon.updateMany({
-        where: { code: order.couponCode, usedCount: { gt: 0 } },
-        data: { usedCount: { decrement: 1 } },
-      })
+    if (!updatedOrder) {
+      return NextResponse.json(
+        { success: false, error: 'Order not found' },
+        { status: 404 }
+      )
     }
 
     // Build tracking timeline for cancelled order

@@ -113,20 +113,19 @@ export async function POST(request: NextRequest) {
     discountAmount = Math.min(discountAmount, subtotal)
     discountAmount = Math.round(discountAmount * 100) / 100
 
-    // Get shipping cost
-    const shippingConfig = await db.siteConfig.findUnique({ where: { key: 'freeShippingThreshold' } })
+    // Get shipping cost from the canonical site-config keys
+    const shippingConfig = await db.siteConfig.findUnique({ where: { key: 'free_delivery_min' } })
     const freeShippingThreshold = shippingConfig ? parseFloat(shippingConfig.value) : 500
-    const shippingConfigCost = await db.siteConfig.findUnique({ where: { key: 'shippingCharge' } })
+    const shippingConfigCost = await db.siteConfig.findUnique({ where: { key: 'delivery_charge' } })
     const shippingCharge = shippingConfigCost ? parseFloat(shippingConfigCost.value) : 60
     const shipping = subtotal >= freeShippingThreshold ? 0 : shippingCharge
 
     const total = Math.round((subtotal + shipping - discountAmount) * 100) / 100
 
-    // Increment coupon usage
-    await db.coupon.update({
-      where: { id: coupon.id },
-      data: { usedCount: { increment: 1 } },
-    })
+    // NOTE: coupon usage is intentionally NOT incremented here. Applying a
+    // coupon to a cart is a preview; usedCount is incremented atomically at
+    // order commit (and released on cancel) so abandoned carts can never
+    // consume a campaign's usage limit.
 
     return NextResponse.json({
       success: true,

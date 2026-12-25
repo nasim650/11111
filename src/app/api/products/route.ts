@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getUserRoleFromRequest, getUserIdFromRequest, isAdmin, slugify, getPaginationParams, paginatedResponse } from '@/lib/utils'
 import { createAuditLog } from '@/lib/audit'
-import { getCachedData, invalidateCache } from '@/lib/cache'
+import { getCachedData, invalidateCacheByPrefix } from '@/lib/cache'
 
 // Helper for GET logic so we can wrap it
-async function fetchProductsData(url: URL, request: NextRequest) {
+// NOTE: unstable_cache forbids reading request.headers inside the cached
+// function, so the caller's admin flag is passed in as an argument.
+async function fetchProductsData(url: URL, isAdminUser: boolean) {
   const { page, limit, skip } = getPaginationParams(url)
 
   const categoryId = url.searchParams.get('categoryId') || url.searchParams.get('category')
@@ -14,7 +16,9 @@ async function fetchProductsData(url: URL, request: NextRequest) {
   const minPrice = url.searchParams.get('minPrice')
   const maxPrice = url.searchParams.get('maxPrice')
   const sortRaw = url.searchParams.get('sort') || 'createdAt'
-  const orderRaw = url.searchParams.get('order') || 'desc'
+  // Whitelist the sort direction — anything except 'asc' becomes 'desc'
+  // (Prisma rejects arbitrary strings with a 500).
+  const orderRaw = url.searchParams.get('order') === 'asc' ? 'asc' : 'desc'
   
   let prismaOrderBy: Record<string, string> = { createdAt: 'desc' }
   if (sortRaw === 'price_asc') prismaOrderBy = { price: 'asc' }
@@ -40,17 +44,13 @@ async function fetchProductsData(url: URL, request: NextRequest) {
 
   const where: Record<string, unknown> = {}
 
-  if (status) {
+  // Only admins may filter by an arbitrary status; everyone else is pinned
+  // to active products so unpublished inventory never leaks publicly.
+  // (Role must be read OUTSIDE unstable_cache — see fetchProductsData note.)
+  if (status && isAdminUser) {
     where.status = status
   } else {
-    try {
-      const role = await getUserRoleFromRequest(request)
-      if (!isAdmin(role)) {
-        where.status = 'active'
-      }
-    } catch(e) {
-      where.status = 'active'
-    }
+    where.status = 'active'
   }
 
   if (categoryId) {
@@ -108,12 +108,15 @@ async function fetchProductsData(url: URL, request: NextRequest) {
     where.origin = { contains: originList[0] }
   }
 
-  if (minPrice !== null && maxPrice !== null) {
-    where.price = { gte: parseFloat(minPrice), lte: parseFloat(maxPrice) }
-  } else if (minPrice !== null) {
-    where.price = { gte: parseFloat(minPrice) }
-  } else if (maxPrice !== null) {
-    where.price = { lte: parseFloat(maxPrice) }
+  // Ignore non-numeric price filters instead of passing NaN into Prisma (500).
+  const minPriceNum = minPrice !== null ? Number.parseFloat(minPrice) : NaN
+  const maxPriceNum = maxPrice !== null ? Number.parseFloat(maxPrice) : NaN
+  if (Number.isFinite(minPriceNum) && Number.isFinite(maxPriceNum)) {
+    where.price = { gte: minPriceNum, lte: maxPriceNum }
+  } else if (Number.isFinite(minPriceNum)) {
+    where.price = { gte: minPriceNum }
+  } else if (Number.isFinite(maxPriceNum)) {
+    where.price = { lte: maxPriceNum }
   }
   
   if (minDiscount !== null) {
@@ -123,11 +126,41 @@ async function fetchProductsData(url: URL, request: NextRequest) {
     where.tags = { contains: tags }
   }
 
+  // ── DB-side search + multi-origin filtering ──────────────────────────────
+  // Previously search was applied in JavaScript AFTER loading the entire
+  // product table (findMany with no take) — a full scan per query that grew
+  // with the catalog. The OR groups below replicate getRelevanceScore's
+  // match semantics (full phrase OR any word > 2 chars) inside SQL; JS is
+  // kept only for ranking and for filters that need per-row computation.
+  const searchTerm = search ? search.trim() : ''
+  const andGroups: Record<string, unknown>[] = []
+  if (searchTerm) {
+    const words = searchTerm.split(/\s+/).filter((w) => w.length > 2)
+    andGroups.push({
+      OR: [
+        { name: { contains: searchTerm, mode: 'insensitive' } },
+        { shortDescription: { contains: searchTerm, mode: 'insensitive' } },
+        ...words.map((w) => ({ name: { contains: w, mode: 'insensitive' } })),
+        ...words.map((w) => ({ shortDescription: { contains: w, mode: 'insensitive' } })),
+      ],
+    })
+  }
+  if (needsOriginPostFetch) {
+    andGroups.push({
+      OR: originList.map((o) => ({ origin: { contains: o, mode: 'insensitive' } })),
+    })
+  }
+  if (andGroups.length > 0) {
+    where.AND = andGroups
+  }
+
   let products: any[] = []
   let total = 0
 
   const needsJSSort = sortRaw === 'rating' || (sortRaw === 'relevance' && search);
-  if (needsOriginPostFetch || minRating !== null || (minDiscount !== null && parseFloat(minDiscount) > 0) || search || needsJSSort) {
+  const needsJSPostFilter =
+    minRating !== null || (minDiscount !== null && Number.parseFloat(minDiscount) > 0)
+  if (needsJSPostFilter || needsJSSort || searchTerm) {
     const allProducts = await db.product.findMany({
       where,
       include: {
@@ -141,17 +174,9 @@ async function fetchProductsData(url: URL, request: NextRequest) {
 
     let filtered = allProducts
 
-    if (search) {
-      filtered = filtered.filter(p => getRelevanceScore(p.name, p.shortDescription, search) > 0)
-      filtered.sort((a, b) => getRelevanceScore(b.name, b.shortDescription, search) - getRelevanceScore(a.name, a.shortDescription, search))
-    }
-
-    if (needsOriginPostFetch) {
-      filtered = filtered.filter((p) => {
-        if (!p.origin) return false
-        const pOriginLower = p.origin.toLowerCase()
-        return originList.some(o => pOriginLower.includes(o.toLowerCase()))
-      })
+    if (searchTerm) {
+      filtered = filtered.filter(p => getRelevanceScore(p.name, p.shortDescription, searchTerm) > 0)
+      filtered.sort((a, b) => getRelevanceScore(b.name, b.shortDescription, searchTerm) - getRelevanceScore(a.name, a.shortDescription, searchTerm))
     }
 
     if (minRating !== null) {
@@ -233,17 +258,33 @@ async function fetchProductsData(url: URL, request: NextRequest) {
   }
 }
 
+// Params that affect product-list responses. Used to build a normalized
+// cache key: unknown params are dropped and known ones are sorted, so an
+// attacker cannot flood Redis with unbounded keys by appending junk query
+// strings (every distinct url.search used to create a fresh 600s key).
+const PRODUCT_CACHE_PARAMS = new Set([
+  'page', 'limit', 'sort', 'order', 'search', 'category', 'categoryId', 'status',
+  'isFeatured', 'isBestSeller', 'isNewArrival', 'inStock', 'tags', 'categories',
+  'minRating', 'origin', 'minDiscount', 'minPrice', 'maxPrice', 'includeFacets',
+  'userId', 'compareIds',
+])
+
 export async function GET(request: NextRequest) {
   try {
     const url = new URL(request.url)
     const role = await getUserRoleFromRequest(request)
     const isAdminUser = isAdmin(role)
-    const cacheKey = `products:${isAdminUser ? 'admin' : 'public'}:${url.search}`
+    const normalizedQuery = [...url.searchParams.entries()]
+      .filter(([key]) => PRODUCT_CACHE_PARAMS.has(key))
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, value]) => `${key}=${value}`)
+      .join('&')
+    const cacheKey = `products:${isAdminUser ? 'admin' : 'public'}:${normalizedQuery}`
 
     // Call layered fetcher
     const responseData = await getCachedData(
       { key: cacheKey, tags: ['products'], revalidate: 600 },
-      async () => fetchProductsData(url, request)
+      async () => fetchProductsData(url, isAdminUser)
     )
 
     return NextResponse.json(responseData)
@@ -339,7 +380,7 @@ export async function POST(request: NextRequest) {
       include: { images: true }
     })
 
-    await invalidateCache(['products'], ['products'])
+    await invalidateCacheByPrefix(['products'], ['products'])
 
     const userId = await getUserIdFromRequest(request)
     if (userId) {

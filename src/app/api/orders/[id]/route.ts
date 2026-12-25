@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getUserRoleFromRequest, getUserIdFromRequest, isAdmin } from '@/lib/utils'
 import { createAuditLog } from '@/lib/audit'
+import { invalidateCacheByPrefix } from '@/lib/cache'
 
 // Order tracking timeline steps
 const TRACKING_STEPS = [
@@ -12,12 +13,19 @@ const TRACKING_STEPS = [
   { key: 'delivered', label: 'Delivered', description: 'Your order has been delivered', step: 5 },
 ] as const
 
-type OrderStatus = 'pending' | 'confirmed' | 'processing' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'returned'
+type OrderStatus = 'pending' | 'confirmed' | 'processing' | 'packed' | 'ready_to_ship' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled' | 'returned'
 
+// Merged vocabulary shared with src/lib/order-status.ts (the admin UI's
+// single source of truth). packed/ready_to_ship were previously missing
+// here, so the admin selector could never persist them (400) — three live
+// orders were stuck in ready_to_ship. shipped keeps a direct edge from
+// processing for backward compatibility.
 const ALLOWED_ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   pending: ['confirmed', 'cancelled'],
   confirmed: ['processing', 'cancelled'],
-  processing: ['shipped', 'cancelled'],
+  processing: ['packed', 'shipped', 'cancelled'],
+  packed: ['ready_to_ship', 'shipped', 'cancelled'],
+  ready_to_ship: ['shipped', 'cancelled'],
   shipped: ['out_for_delivery', 'returned'],
   out_for_delivery: ['delivered', 'returned'],
   delivered: ['returned'],
@@ -30,6 +38,8 @@ function getOrderStep(status: string): number {
     pending: 1,
     confirmed: 1,
     processing: 2,
+    packed: 2,
+    ready_to_ship: 3,
     shipped: 3,
     out_for_delivery: 4,
     delivered: 5,
@@ -152,6 +162,15 @@ export async function GET(
       )
     }
 
+    // Order access requires authentication (guest orders have no anonymous
+    // self-service: a null caller userId must never match a null order.userId).
+    if (!userId) {
+      return NextResponse.json(
+        { success: false, error: 'Authentication required' },
+        { status: 401 }
+      )
+    }
+
     // Non-admin users can only see their own orders
     if (!isAdmin(role) && order.userId !== userId) {
       return NextResponse.json(
@@ -237,7 +256,8 @@ export async function PUT(
         return NextResponse.json({ success: false, error: 'Invalid order status' }, { status: 400 })
       }
       const currentStatus = currentOrder.orderStatus as OrderStatus
-      if (nextStatus !== currentStatus && !ALLOWED_ORDER_TRANSITIONS[currentStatus].includes(nextStatus)) {
+      const allowedFromCurrent = ALLOWED_ORDER_TRANSITIONS[currentStatus] ?? []
+      if (nextStatus !== currentStatus && !allowedFromCurrent.includes(nextStatus)) {
         return NextResponse.json(
           { success: false, error: `Cannot change an order from '${currentStatus}' to '${nextStatus}'` },
           { status: 400 }
@@ -247,7 +267,16 @@ export async function PUT(
 
     const data: Record<string, unknown> = {}
     if (orderStatus !== undefined) data.orderStatus = orderStatus
-    if (paymentStatus !== undefined) data.paymentStatus = paymentStatus
+    if (paymentStatus !== undefined) {
+      const allowedPaymentStatuses = ['pending', 'paid', 'failed', 'cancelled', 'refunded']
+      if (!allowedPaymentStatuses.includes(paymentStatus)) {
+        return NextResponse.json(
+          { success: false, error: `Invalid payment status. Allowed: ${allowedPaymentStatuses.join(', ')}` },
+          { status: 400 }
+        )
+      }
+      data.paymentStatus = paymentStatus
+    }
     if (orderNote !== undefined) data.orderNote = orderNote
 
     const order = await db.order.update({
@@ -361,6 +390,27 @@ export async function PUT(
           data: { usedCount: { decrement: 1 } },
         })
       }
+      // Refund loyalty points redeemed at checkout (1 point = 1 taka)
+      if (currentOrder.loyaltyDiscountAmount > 0 && currentOrder.userId) {
+        const points = Math.round(currentOrder.loyaltyDiscountAmount)
+        const updatedUser = await db.user.update({
+          where: { id: currentOrder.userId },
+          data: { loyaltyBalance: { increment: points } },
+          select: { loyaltyBalance: true },
+        })
+        await db.loyaltyPoint.create({
+          data: {
+            userId: currentOrder.userId,
+            points,
+            balance: updatedUser.loyaltyBalance,
+            type: 'refund',
+            description: `Points refunded for cancelled order ${currentOrder.orderNumber}`,
+            orderId: id,
+          },
+        })
+      }
+      // Restock changed product rows — bust cached product reads.
+      await invalidateCacheByPrefix(['product'], ['products'])
     }
 
     // Audit log

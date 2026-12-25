@@ -114,12 +114,18 @@ export default function CartPage() {
         toast.error(data.error || 'Invalid coupon code')
         return
       }
-      const discountAmount = data.type === 'percentage'
-        ? Math.min(sub * (data.value / 100), data.maxDiscount || Infinity)
-        : data.value
+      // The API returns { success, data: { type, value, discount, ... } } —
+      // prefer the server-computed discount (clamped + rounded).
+      const couponData = data?.data ?? data
+      const serverDiscount = Number(couponData?.discount)
+      const discountAmount = Number.isFinite(serverDiscount) && serverDiscount >= 0
+        ? serverDiscount
+        : couponData?.type === 'percentage'
+          ? Math.min(sub * (Number(couponData?.value) / 100), Number(couponData?.maxDiscount) || Infinity)
+          : Number(couponData?.value) || 0
       setDiscount(discountAmount)
       setAppliedCoupon(couponCode)
-      toast.success(`Coupon applied! You save ৳${discountAmount.toFixed(0)}`)
+      toast.success(`Coupon applied! You save ৳${Math.round(discountAmount)}`)
     } catch {
       toast.error('Failed to validate coupon')
     } finally {
@@ -194,16 +200,13 @@ export default function CartPage() {
               0
             </div>
           </div>
-          <h2 className="text-2xl font-bold mb-2">Your Cart is Empty</h2>
+          <h2 className="text-2xl font-bold mb-2">Your cart is empty</h2>
           <p className="text-muted-foreground mb-8 text-center max-w-sm">
             Looks like you haven&apos;t added anything yet. Start exploring our authentic Bangladeshi food products!
           </p>
           <div className="flex flex-col sm:flex-row gap-3">
             <Button onClick={() => navigate('products')} size="lg" className="h-12 px-8 rounded-xl">
               <ShoppingBag className="h-5 w-5 mr-2" /> Start Shopping
-            </Button>
-            <Button variant="outline" onClick={() => navigate('products')} size="lg" className="h-12 px-8 rounded-xl">
-              <Tag className="h-5 w-5 mr-2" /> Check Offers
             </Button>
           </div>
         </div>
@@ -228,7 +231,7 @@ export default function CartPage() {
                     </div>
                     <p className="text-xs font-medium line-clamp-2">{product.name}</p>
                     <p className="text-xs text-primary font-semibold mt-0.5">
-                      ৳{(product.discountPrice ?? product.price).toLocaleString()}
+                      {formatPrice(product.discountPrice ?? product.price)}
                     </p>
                   </div>
                 ))}
@@ -312,7 +315,7 @@ export default function CartPage() {
 
       {/* Coupon section — inline */}
       <div className="space-y-2">
-        <Label className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+        <Label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
           <Gift className="h-3.5 w-3.5 text-amber-500" />
           Coupon Code
         </Label>
@@ -329,7 +332,7 @@ export default function CartPage() {
               variant="ghost"
               size="sm"
               onClick={handleRemoveCoupon}
-              className="h-7 text-xs text-red-500 hover:text-red-600 hover:bg-red-50"
+              className="h-9 px-3 text-xs text-red-500 hover:text-red-600 hover:bg-red-50"
             >
               <X className="h-3 w-3 mr-0.5" /> Remove
             </Button>
@@ -341,7 +344,7 @@ export default function CartPage() {
               value={couponCode}
               onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
               onKeyDown={(e) => e.key === 'Enter' && handleApplyCoupon()}
-              className="h-10"
+              className="h-10 rounded-xl"
             />
             <Button
               variant="outline"
@@ -478,7 +481,7 @@ export default function CartPage() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-7 w-7 text-muted-foreground hover:text-red-500 hover:bg-red-50 flex-shrink-0"
+                              className="h-9 w-9 text-muted-foreground hover:text-red-500 hover:bg-red-50 flex-shrink-0"
                               onClick={() => handleRemove(item.id)}
                             >
                               <X className="h-4 w-4" />
@@ -498,16 +501,16 @@ export default function CartPage() {
                             {/* Quantity Stepper */}
                             <div className="flex items-center border rounded-lg overflow-hidden shadow-sm">
                               <button
-                                className="h-8 w-8 flex items-center justify-center hover:bg-primary/10 transition-colors active:scale-90 disabled:opacity-40 disabled:hover:bg-transparent"
+                                className="h-9 w-9 flex items-center justify-center hover:bg-primary/10 transition-colors active:scale-90 disabled:opacity-40 disabled:hover:bg-transparent"
                                 onClick={() => handleQuantityChange(item.id, item.quantity - 1)}
                                 disabled={item.quantity <= 1}
                                 aria-label="Decrease quantity"
                               >
                                 <Minus className="h-3.5 w-3.5" />
                               </button>
-                              <span className="h-8 w-10 flex items-center justify-center text-sm font-semibold border-x bg-muted/30">{item.quantity}</span>
+                              <span className="h-9 w-12 flex items-center justify-center text-sm font-semibold border-x bg-muted/30">{item.quantity}</span>
                               <button
-                                className="h-8 w-8 flex items-center justify-center hover:bg-primary/10 transition-colors active:scale-90 disabled:opacity-40 disabled:hover:bg-transparent"
+                                className="h-9 w-9 flex items-center justify-center hover:bg-primary/10 transition-colors active:scale-90 disabled:opacity-40 disabled:hover:bg-transparent"
                                 onClick={() => handleQuantityChange(item.id, item.quantity + 1)}
                                 disabled={item.quantity >= item.stock}
                                 aria-label="Increase quantity"
@@ -519,7 +522,7 @@ export default function CartPage() {
                             <div className="flex items-center gap-3">
                               <span className="font-bold text-sm sm:text-base">{formatPrice(price * item.quantity)}</span>
                               <button
-                                className="hidden sm:flex h-7 w-7 items-center justify-center text-muted-foreground hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                                className="hidden sm:flex h-9 w-9 items-center justify-center text-muted-foreground hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
                                 onClick={() => handleRemove(item.id)}
                                 aria-label="Remove item"
                                 title="Remove"
@@ -562,7 +565,7 @@ export default function CartPage() {
 
             {/* Order Summary Sidebar (desktop) */}
             <div className="hidden lg:block">
-              <Card className="sticky top-4 shadow-md">
+              <Card className="sticky top-24 shadow-md">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center justify-between">
                     <span className="flex items-center gap-2">
@@ -621,7 +624,7 @@ export default function CartPage() {
                       <p className="text-sm text-primary font-bold mt-1">{formatPrice(effectivePrice)}</p>
                       <Button
                         size="sm"
-                        className="w-full h-7 text-xs mt-2 rounded-lg"
+                        className="w-full h-9 text-xs mt-2 rounded-lg"
                         onClick={() => handleAddSuggestedToCart(product)}
                       >
                         Add to Cart
