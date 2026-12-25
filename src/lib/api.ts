@@ -114,3 +114,14 @@ export function authFetch(
   )
   return fetch(input, { ...init, headers })
 }
+
+/** Read the API error body so upload failures tell an admin what to fix. */
+export async function getApiErrorMessage(response: Response, fallback = 'Request failed'): Promise<string> {
+  try {
+    const body = await response.json() as { error?: unknown }
+    if (typeof body.error === 'string' && body.error.trim()) return body.error
+  } catch {
+    // A non-JSON error response should still show the caller's safe fallback.
+  }
+  return fallback
+}

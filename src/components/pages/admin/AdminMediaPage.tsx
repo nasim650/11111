@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
-import { extractItems, authFetch } from '@/lib/api'
+import { extractItems, authFetch, getApiErrorMessage } from '@/lib/api'
 import { Camera, Upload, Trash2, Copy, Search, FolderOpen } from 'lucide-react'
 
 interface MediaFile {
@@ -65,11 +65,11 @@ export default function AdminMediaPage() {
     Array.from(filesList).forEach((f) => formData.append('files', f))
     try {
       const res = await authFetch('/api/uploads', { method: 'POST', body: formData })
-      if (!res.ok) throw new Error('Upload failed')
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Upload failed'))
       toast.success(`${filesList.length} file(s) uploaded`)
       fetchFiles()
-    } catch {
-      toast.error('Upload failed')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Upload failed')
     } finally {
       setUploading(false)
     }

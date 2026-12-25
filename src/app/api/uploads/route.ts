@@ -10,6 +10,7 @@ const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 const MAX_FILE_SIZE = 50 * 1024 * 1024 // 50MB — Smart auto-optimization supports high-res DSLR uploads
 const MAX_FILES = 10
 const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp']
+const isVercel = process.env.VERCEL === '1'
 
 function sanitizeFilename(name: string): string {
   // Remove path traversal attempts and dangerous characters
@@ -79,6 +80,20 @@ export async function POST(request: NextRequest) {
     }
 
     const useCloudinary = isCloudinaryConfigured()
+    // Vercel Functions have a read-only, ephemeral deployment filesystem.
+    // A missing or invalid Cloudinary configuration must not silently fall
+    // through to `public/uploads`, because that turns the real storage error
+    // into an opaque 500 response for every production upload.
+    if (!useCloudinary && isVercel) {
+      console.error('Upload rejected: Cloudinary is not configured on Vercel')
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Image storage is not configured. Add all three CLOUDINARY_* variables to the Vercel Production environment and redeploy.',
+        },
+        { status: 503 }
+      )
+    }
     const uploadedFiles: Array<{ url: string; filename: string; originalName: string; size: number; type: string }> = []
 
     for (const file of files) {
@@ -102,7 +117,7 @@ export async function POST(request: NextRequest) {
       // Validate file size
       if (file.size > MAX_FILE_SIZE) {
         return NextResponse.json(
-          { success: false, error: `File "${file.name}" exceeds maximum allowed size of 5MB` },
+          { success: false, error: `File "${file.name}" exceeds maximum allowed size of 50MB` },
           { status: 400 }
         )
       }
@@ -120,7 +135,19 @@ export async function POST(request: NextRequest) {
           filename = `${upload.publicId}${safeExt}`
           size = upload.bytes || file.size
         } catch (cloudinaryError) {
-          console.error('Cloudinary upload failed, falling back to local:', cloudinaryError)
+          console.error('Cloudinary upload failed:', cloudinaryError)
+          if (isVercel) {
+            return NextResponse.json(
+              {
+                success: false,
+                error: 'Cloudinary could not store the image. Verify CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in Vercel, then redeploy.',
+              },
+              { status: 502 }
+            )
+          }
+
+          // Local development may use the repository's public directory when
+          // Cloudinary is temporarily unavailable. Never do this on Vercel.
           const local = await uploadToLocal(file, folder)
           url = local.url
           filename = local.filename

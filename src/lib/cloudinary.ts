@@ -13,7 +13,7 @@ function cloudinaryConfig() {
   const apiKey = process.env.CLOUDINARY_API_KEY
   const apiSecret = process.env.CLOUDINARY_API_SECRET
   if (!cloudName || !apiKey || !apiSecret) return null
-  return { cloudName, apiKey, apiSecret }
+  return { cloudName: cloudName.trim(), apiKey: apiKey.trim(), apiSecret: apiSecret.trim() }
 }
 
 /**

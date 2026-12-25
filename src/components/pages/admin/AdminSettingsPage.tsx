@@ -12,7 +12,7 @@ import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
-import { authFetch } from '@/lib/api'
+import { authFetch, getApiErrorMessage } from '@/lib/api'
 import {
   Settings,
   Save,
@@ -393,15 +393,15 @@ export default function AdminSettingsPage() {
       formData.append('files', file)
       try {
         const res = await authFetch('/api/uploads', { method: 'POST', body: formData })
-        if (!res.ok) throw new Error('Upload failed')
+        if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Image upload failed'))
         const data = await res.json()
         const files = data.files ?? data ?? []
         if (files.length > 0) {
           updateConfig({ [field]: files[0].url })
           toast.success(`${field === 'logo' ? 'Logo' : 'Favicon'} uploaded successfully`)
         }
-      } catch {
-        toast.error('Image upload failed')
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Image upload failed')
       }
     }
     input.click()

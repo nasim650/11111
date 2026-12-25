@@ -44,7 +44,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
-import { extractItems, authFetch } from '@/lib/api'
+import { extractItems, authFetch, getApiErrorMessage } from '@/lib/api'
 import {
   Plus,
   Search,
@@ -344,7 +344,7 @@ export default function AdminProductsPage() {
     Array.from(files).forEach((f) => formData.append('files', f))
     try {
       const res = await authFetch('/api/uploads', { method: 'POST', body: formData })
-      if (!res.ok) throw new Error('Upload failed')
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Image upload failed'))
       const data = await res.json()
       const newImages = (data.files ?? []).map((f: { url: string; id?: string }) => ({
         id: f.id ?? `img_${Date.now()}`,
@@ -355,8 +355,8 @@ export default function AdminProductsPage() {
         ...prev,
         images: [...(prev?.images ?? []), ...newImages],
       }) as Partial<Product>)
-    } catch {
-      toast.error('Image upload failed')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Image upload failed')
     }
   }
 

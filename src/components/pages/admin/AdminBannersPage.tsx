@@ -42,7 +42,7 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
-import { extractItems, authFetch } from '@/lib/api'
+import { extractItems, authFetch, getApiErrorMessage } from '@/lib/api'
 import { Plus, Pencil, Trash2, Upload, ImageIcon, Eye } from 'lucide-react'
 
 interface Banner {
@@ -171,14 +171,14 @@ export default function AdminBannersPage() {
       formData.append('files', file)
       try {
         const res = await authFetch('/api/uploads', { method: 'POST', body: formData })
-        if (!res.ok) throw new Error('Upload failed')
+        if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Image upload failed'))
         const data = await res.json()
         const files = data.files ?? data ?? []
         if (files.length > 0) {
           setEditing((prev) => ({ ...prev, [field]: files[0].url }) as Partial<Banner>)
         }
-      } catch {
-        toast.error('Image upload failed')
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Image upload failed')
       }
     }
     input.click()

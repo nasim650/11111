@@ -35,7 +35,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
-import { extractItems, authFetch } from '@/lib/api'
+import { extractItems, authFetch, getApiErrorMessage } from '@/lib/api'
 import {
   Plus,
   Pencil,
@@ -240,7 +240,7 @@ export default function AdminCategoriesPage() {
       formData.append('files', file)
       try {
         const res = await authFetch('/api/uploads', { method: 'POST', body: formData })
-        if (!res.ok) throw new Error('Upload failed')
+        if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Image upload failed'))
         const data = await res.json()
         const files = data.files ?? data ?? []
         if (files.length > 0) {
@@ -249,8 +249,8 @@ export default function AdminCategoriesPage() {
             [field]: files[0].url,
           }) as Partial<Category>)
         }
-      } catch {
-        toast.error('Image upload failed')
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Image upload failed')
       }
     }
     input.click()
