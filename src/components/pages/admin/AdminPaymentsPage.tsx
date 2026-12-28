@@ -79,7 +79,7 @@ export default function AdminPaymentsPage() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [limit] = useState(20)
-  const [status, setStatus] = useState<string>('')
+  const [status, setStatus] = useState<string>('all')
   const [loading, setLoading] = useState(true)
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null)
   const [showDetails, setShowDetails] = useState(false)
@@ -91,7 +91,7 @@ export default function AdminPaymentsPage() {
       const params = new URLSearchParams({
         page: String(page),
         limit: String(limit),
-        ...(status && { status }),
+        ...(status !== 'all' && { status }),
       })
       const response = await authFetch(`/api/payments?${params}`)
       const data = (await response.json()) as {
@@ -160,7 +160,7 @@ export default function AdminPaymentsPage() {
   }
 
   const statusOptions = [
-    { value: '', label: 'All Statuses' },
+    { value: 'all', label: 'All Statuses' },
     { value: 'paid', label: 'Paid' },
     { value: 'pending', label: 'Pending' },
     { value: 'failed', label: 'Failed' },
