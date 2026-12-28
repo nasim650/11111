@@ -5,6 +5,7 @@ import { createAuditLog } from '@/lib/audit'
 import { getUserFromRequest } from '@/lib/request-user'
 import { isAdmin } from '@/lib/utils'
 import { csrfGuard, rateLimitOrResponse } from '@/lib/security'
+import { safeGatewayUrl } from '@/lib/payment-verification'
 import { appendPaymentLog, createSSLCommerzSession, getSSLCommerzConfig } from '@/lib/sslcommerz'
 
 export async function POST(request: NextRequest) {
@@ -48,6 +49,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (order.paymentMethod !== 'online' || ['cancelled','returned','delivered'].includes(order.orderStatus)) return NextResponse.json({ success: false, error: 'This order is not eligible for online payment' }, { status: 409 })
     if (order.paymentStatus === 'paid') {
       return NextResponse.json(
         { success: false, error: 'Order is already paid' },
@@ -86,7 +88,7 @@ export async function POST(request: NextRequest) {
     })
 
     const gatewayPageURL = response.GatewayPageURL || response.gatewayPageURL
-    if (typeof gatewayPageURL !== 'string' || !gatewayPageURL.startsWith('https://')) {
+    if (!safeGatewayUrl(gatewayPageURL, config.baseUrl)) {
       await db.payment.upsert({
         where: { orderId: order.id },
         update: {

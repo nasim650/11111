@@ -75,7 +75,7 @@ export async function PUT(
     })
 
     // Per-key edits previously skipped invalidation (1-hour stale reads)
-    await invalidateCache(['site-config:admin', 'site-config:public'], ['site-config'])
+    await invalidateCache(['site-config:admin', 'site-config:public', 'site-config:public:v3'], ['site-config'])
 
     return NextResponse.json({ success: true, data: config })
   } catch (error) {
@@ -103,7 +103,7 @@ export async function DELETE(
     const { key } = await params
     await db.siteConfig.delete({ where: { key } })
 
-    await invalidateCache(['site-config:admin', 'site-config:public'], ['site-config'])
+    await invalidateCache(['site-config:admin', 'site-config:public', 'site-config:public:v3'], ['site-config'])
 
     return NextResponse.json({ success: true, data: null })
   } catch (error) {

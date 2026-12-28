@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { cartOwner } from '@/lib/cart-owner'
+import { rateLimitOrResponse } from '@/lib/security'
 import { shippingSettings, shippingConfigKeys, calculateShipping } from '@/lib/shipping'
 
 export async function POST(request: NextRequest) {
   try {
+    const denied = await rateLimitOrResponse(request, 'cart-coupon', 20, 60_000)
+    if (denied) return denied
     const body = await request.json()
     const { userId, sessionId } = body
 
@@ -14,10 +18,11 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const owner = await cartOwner(request, userId, sessionId)
+    if (!owner.ok) return NextResponse.json({ success: false, error: owner.error }, { status: owner.status })
+
     // Get cart items to recalculate totals without coupon
-    const where: Record<string, unknown> = {}
-    if (userId) where.userId = userId
-    if (sessionId) where.sessionId = sessionId
+    const where = owner.where
 
     const cartItems = await db.cartItem.findMany({
       where,

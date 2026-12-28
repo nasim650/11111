@@ -25,16 +25,29 @@ const SANDBOX_BASE = 'https://sandbox.sslcommerz.com'
 const LIVE_BASE = 'https://securepay.sslcommerz.com'
 const VALID_STATUSES = new Set(['VALID', 'VALIDATED'])
 
+// Log narrowly scoped diagnostics, not card details, account data, session
+// keys, signatures, callback URLs, customer identities or raw payloads.
 function redactPayload(payload: Record<string, unknown>) {
-  const redacted: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(payload)) {
-    if (/card_no|store_passwd|verify_sign/i.test(key)) {
-      redacted[key] = '[redacted]'
-    } else {
-      redacted[key] = value
-    }
+  const fields = ['status', 'tran_id', 'amount', 'currency', 'currency_type', 'currency_amount', 'risk_level', 'risk_title']
+  const result: Record<string, unknown> = {}
+  for (const key of fields) {
+    const value = payload[key]
+    if (typeof value === 'string') result[key] = value.slice(0, 100)
+    else if (typeof value === 'number') result[key] = value
   }
-  return redacted
+  if (payload.validation && typeof payload.validation === 'object') {
+    result.validation = Object.fromEntries(fields.filter(k => ['string','number'].includes(typeof (payload.validation as Record<string, unknown>)[k])).map(k => [k, String((payload.validation as Record<string, unknown>)[k]).slice(0, 100)]))
+  }
+  return result
+}
+
+export function safePaymentLog(current: string | null | undefined): string {
+  try {
+    const parsed = JSON.parse(current || '{}') as { logs?: PaymentLogEntry[] }
+    const logs = Array.isArray(parsed.logs) ? parsed.logs.slice(-25) : []
+    return JSON.stringify({ logs: logs.map(({ at, event, status, transactionId, validationStatus, message }) =>
+      ({ at, event, status, transactionId, validationStatus, message })) })
+  } catch { return JSON.stringify({ logs: [] }) }
 }
 
 export async function getSSLCommerzConfig(): Promise<SSLCommerzConfig | null> {
@@ -128,13 +141,15 @@ export function getAppBaseUrl(request: NextRequest): string {
   const envUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL
   if (envUrl) return envUrl.replace(/\/$/, '')
 
-  const proto = request.headers.get('x-forwarded-proto') || 'http'
-  const host = request.headers.get('host') || 'localhost:3000'
-  return `${proto}://${host}`
+  if (process.env.NODE_ENV === 'production') throw new Error('Public application URL is not configured')
+  return request.nextUrl.origin
 }
 
 export async function parseSSLCommerzPayload(request: NextRequest): Promise<Record<string, string>> {
   const contentType = request.headers.get('content-type') || ''
+  if (request.method === 'GET') return Object.fromEntries(new URL(request.url).searchParams.entries())
+  const size = Number(request.headers.get('content-length') || 0)
+  if (size > 64 * 1024) throw new Error('Callback too large')
 
   if (contentType.includes('application/json')) {
     const body = await request.json()
@@ -155,7 +170,9 @@ export function verifySSLCommerzSignature(
 ): boolean {
   const verifySign = payload.verify_sign
   const verifyKey = payload.verify_key
-  if (!verifySign || !verifyKey) return false
+  if (!verifySign || !/^[a-f0-9]{32}$/i.test(verifySign) || !verifyKey) return false
+  const signedKeys = new Set(verifyKey.split(',').map(item => item.trim()))
+  if (!['tran_id','value_a','status'].every(key => signedKeys.has(key) && typeof payload[key] === 'string')) return false
 
   const hashData: Record<string, string> = {}
   for (const key of verifyKey.split(',').map((item) => item.trim()).filter(Boolean)) {
@@ -170,7 +187,7 @@ export function verifySSLCommerzSignature(
 
   const expected = crypto.createHash('md5').update(hashString).digest('hex')
   try {
-    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(verifySign))
+    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(verifySign.toLowerCase()))
   } catch {
     return false
   }
@@ -187,7 +204,7 @@ export async function validateSSLCommerzTransaction(
   url.searchParams.set('v', '1')
   url.searchParams.set('format', 'json')
 
-  const response = await fetch(url, { method: 'GET' })
+  const response = await fetch(url, { method: 'GET', redirect: 'manual' })
   if (!response.ok) return null
   return response.json() as Promise<Record<string, unknown>>
 }
@@ -200,9 +217,9 @@ export function appendPaymentLog(
   if (current) {
     try {
       const parsed = JSON.parse(current) as { logs?: PaymentLogEntry[] }
-      previous = Array.isArray(parsed.logs) ? parsed.logs : []
+      previous = Array.isArray(parsed.logs) ? parsed.logs.map(({ at, event, status, transactionId, validationStatus, message }) => ({ at, event, status, transactionId, validationStatus, message })) : []
     } catch {
-      previous = [{ at: new Date().toISOString(), event: 'legacy_gateway_response', payload: { raw: current } }]
+      previous = [{ at: new Date().toISOString(), event: 'legacy_gateway_response' }]
     }
   }
 
@@ -276,6 +293,7 @@ export async function createSSLCommerzSession(params: {
   const response = await fetch(`${config.baseUrl}/gwprocess/v4/api.php`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    redirect: 'manual',
     body,
   })
 

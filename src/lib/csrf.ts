@@ -15,11 +15,23 @@ export function checkCsrfOrigin(request: NextRequest): NextResponse | null {
 
   const origin = request.headers.get('origin')
   const host = request.headers.get('host')
-  if (!origin || !host) return null
+  if (request.headers.get('sec-fetch-site') === 'cross-site') {
+    return NextResponse.json({ success: false, error: 'CSRF validation failed' }, { status: 403 })
+  }
+  if (!origin) {
+    // Non-browser bearer/API clients are supported; ambient cookie credentials
+    // require a browser same-origin signal (or same-origin Referer).
+    const fetchSite = request.headers.get('sec-fetch-site')
+    const referer = request.headers.get('referer')
+    if (!request.headers.has('cookie') || fetchSite === 'same-origin') return null
+    try { if (referer && new URL(referer).origin === request.nextUrl.origin) return null } catch {}
+    return NextResponse.json({ success: false, error: 'CSRF validation failed' }, { status: 403 })
+  }
+  if (!host) return NextResponse.json({ success: false, error: 'Invalid origin' }, { status: 403 })
 
   try {
     const originUrl = new URL(origin)
-    if (originUrl.host === host) return null
+    if (originUrl.host === host && originUrl.origin === request.nextUrl.origin) return null
   } catch {
     return NextResponse.json({ success: false, error: 'Invalid origin' }, { status: 403 })
   }

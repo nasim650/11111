@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { shippingSettings, shippingConfigKeys, calculateShipping, shippingWeightKg } from '@/lib/shipping'
 import { db } from '@/lib/db'
-import { getUserFromRequest } from '@/lib/request-user'
+import { cartOwner } from '@/lib/cart-owner'
+import { rateLimitOrResponse } from '@/lib/security'
 
 export async function GET(request: NextRequest) {
   try {
@@ -16,26 +17,9 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    // Ownership check: authenticated users can only see their own cart
-    if (userId) {
-      const authUser = await getUserFromRequest(request)
-      if (!authUser) {
-        return NextResponse.json(
-          { success: false, error: 'Authentication required' },
-          { status: 401 }
-        )
-      }
-      if (authUser.role !== 'admin' && authUser.role !== 'manager' && authUser.userId !== userId) {
-        return NextResponse.json(
-          { success: false, error: 'Unauthorized: can only access your own cart' },
-          { status: 403 }
-        )
-      }
-    }
-
-    const where: Record<string, unknown> = {}
-    if (userId) where.userId = userId
-    if (sessionId) where.sessionId = sessionId
+    const owner = await cartOwner(request, userId, sessionId)
+    if (!owner.ok) return NextResponse.json({ success: false, error: owner.error }, { status: owner.status })
+    const where = owner.where
 
     const cartItems = await db.cartItem.findMany({
       where,
@@ -105,6 +89,8 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const denied = await rateLimitOrResponse(request, 'cart-add', 60, 60_000)
+    if (denied) return denied
     const body = await request.json()
     const { userId, sessionId, productId, quantity, unit } = body
 
@@ -127,22 +113,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Invalid unit' }, { status: 400 })
     }
 
-    // Ownership check: authenticated users can only add to their own cart
-    if (userId) {
-      const authUser = await getUserFromRequest(request)
-      if (!authUser) {
-        return NextResponse.json(
-          { success: false, error: 'Authentication required' },
-          { status: 401 }
-        )
-      }
-      if (authUser.role !== 'admin' && authUser.role !== 'manager' && authUser.userId !== userId) {
-        return NextResponse.json(
-          { success: false, error: 'Unauthorized: can only add items to your own cart' },
-          { status: 403 }
-        )
-      }
-    }
+    const owner = await cartOwner(request, userId, sessionId)
+    if (!owner.ok) return NextResponse.json({ success: false, error: owner.error }, { status: owner.status })
+    if (typeof productId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(productId)) return NextResponse.json({ success: false, error: 'Invalid product' }, { status: 400 })
 
     // Validate product exists and is in stock
     const product = await db.product.findUnique({
@@ -185,7 +158,7 @@ export async function POST(request: NextRequest) {
     const existing = await db.cartItem.findFirst({
       where: {
         productId,
-        ...(userId ? { userId } : { sessionId }),
+        ...owner.where,
       },
     })
 
@@ -218,8 +191,8 @@ export async function POST(request: NextRequest) {
 
     const cartItem = await db.cartItem.create({
       data: {
-        userId: userId || null,
-        sessionId: sessionId || null,
+        userId: owner.where.userId,
+        sessionId: owner.where.userId ? null : owner.where.sessionId,
         productId,
         quantity: requestedQty,
         unit: unit || product.unit || 'kg',

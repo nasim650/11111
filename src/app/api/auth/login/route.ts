@@ -4,6 +4,8 @@ import { db } from '@/lib/db'
 import { verifyPassword, generateToken } from '@/lib/auth'
 import { validateLogin, validationError } from '@/lib/validation'
 import { csrfGuard, rateLimitOrResponse } from '@/lib/security'
+import { rateLimit } from '@/lib/rate-limit'
+import { createHash } from 'node:crypto'
 
 export async function POST(request: NextRequest) {
   try {
@@ -16,6 +18,9 @@ export async function POST(request: NextRequest) {
     const parsed = validateLogin(body)
     if (!parsed.ok) return NextResponse.json(validationError(parsed.errors), { status: 400 })
     const { email, phone, password } = parsed.data
+    const accountKey = createHash('sha256').update(email || phone || '').digest('hex')
+    const accountLimit = await rateLimit('login-account:' + accountKey, 10, 15 * 60_000)
+    if (!accountLimit.success) return NextResponse.json({ success: false, error: 'Too many sign-in attempts. Try again later.' }, { status: 429 })
 
     const conditions = [
       ...(email ? [{ email }] : []),
@@ -55,7 +60,7 @@ export async function POST(request: NextRequest) {
 
     const response = NextResponse.json({
       success: true,
-      data: { user: userWithoutPassword, token },
+      data: { user: userWithoutPassword },
     })
     response.cookies.set('auth_token', token, {
       httpOnly: true,
@@ -64,6 +69,7 @@ export async function POST(request: NextRequest) {
       path: '/',
       maxAge: 7 * 24 * 60 * 60,
     })
+    response.headers.set('Cache-Control', 'private, no-store')
     return response
   } catch (error) {
     console.error('Login error:', error)

@@ -10,6 +10,7 @@ import {
   verifySSLCommerzSignature,
 } from '@/lib/sslcommerz'
 import { appendPaymentEventLog, recordPaymentEvent } from '@/lib/payment-sync'
+import { matchesPaymentValidation } from '@/lib/payment-verification'
 
 type CallbackKind = 'success' | 'fail' | 'cancel' | 'ipn'
 
@@ -50,6 +51,9 @@ export async function handleSSLCommerzCallback(request: NextRequest, kind: Callb
       )
     }
 
+    const signatureValid = verifySSLCommerzSignature(payload, config.storePassword)
+    if (!signatureValid) return NextResponse.json({ success: false, error: 'Invalid signature' }, { status: 400 })
+
     const order = await db.order.findUnique({
       where: { id: orderId },
       include: { payment: true },
@@ -62,36 +66,8 @@ export async function handleSSLCommerzCallback(request: NextRequest, kind: Callb
       )
     }
 
-    // EVERY callback kind (success/fail/cancel/ipn) must carry a valid
-    // signature. Unsigned callbacks are rejected before any state change.
-    const signatureValid = verifySSLCommerzSignature(payload, config.storePassword)
-    if (!signatureValid) {
-      await createAuditLog({
-        action: `payment_${kind}_unsigned_rejected`,
-        module: 'payments',
-        referenceId: order.id,
-        newData: { orderId, transactionId, kind },
-      })
-      if (kind === 'ipn') {
-        return NextResponse.json({ success: false, error: 'Invalid signature' }, { status: 400 })
-      }
-      // Browser redirects still land the customer on a failure view, but no
-      // payment/order state is written for an unauthenticated callback.
-      return redirectFor(request, orderId, kind === 'cancel' ? 'cancelled' : 'failed')
-    }
-
-    // Transaction-id mismatch: append a forensic log entry ONLY. Never
-    // mutate status/transactionId/amount on the canonical payment row.
-    if (order.payment?.transactionId && order.payment.transactionId !== transactionId) {
-      await appendPaymentEventLog({
-        orderId,
-        event: `${kind}_transaction_mismatch`,
-        message: `Expected ${order.payment.transactionId}, received ${transactionId}`,
-        payload,
-      })
-      return kind === 'ipn'
-        ? NextResponse.json({ success: false, error: 'Transaction mismatch' }, { status: 409 })
-        : redirectFor(request, orderId, 'failed')
+    if (order.paymentMethod !== 'online' || !order.payment || order.payment.transactionId !== transactionId) {
+      return NextResponse.json({ success: false, error: 'Payment transaction does not match' }, { status: 409 })
     }
 
     const duplicate = await db.payment.findFirst({
@@ -112,24 +88,18 @@ export async function handleSSLCommerzCallback(request: NextRequest, kind: Callb
     }
 
     const validationStatus = typeof validation?.status === 'string' ? validation.status : null
-    const reportedAmount = Number(payload.amount || payload.currency_amount || 0)
-    const validatedAmount = Number(validation?.amount || validation?.currency_amount || reportedAmount)
-    const amountMatches = Math.abs((validatedAmount || reportedAmount) - order.totalAmount) < 0.01
-    const statusValid = isSuccessfulSSLCommerzStatus(reportedStatus) && isSuccessfulSSLCommerzStatus(validationStatus)
-
     if (kind === 'success' || kind === 'ipn') {
-      if (!validation || !statusValid || !amountMatches) {
-        await appendPaymentEventLog({
-          orderId,
-          event: `${kind}_verification_failed`,
-          message: `statusValid=${statusValid}; amountMatches=${amountMatches}`,
-          payload,
-        })
-
+      const valid = !!valId && isSuccessfulSSLCommerzStatus(reportedStatus) && matchesPaymentValidation(validation, {
+        transactionId, orderId, amount: order.totalAmount, validationId: valId,
+      })
+      if (!valid) {
+        await appendPaymentEventLog({ orderId, event: `${kind}_verification_failed`, message: 'Processor validation did not match the expected order or was high risk' })
         return kind === 'ipn'
           ? NextResponse.json({ success: false, error: 'Payment verification failed' }, { status: 400 })
           : redirectFor(request, orderId, 'failed')
       }
+    } else if (!['FAILED','CANCELLED','CANCELED','CANCEL'].includes(String(payload.status || '').toUpperCase())) {
+      return NextResponse.json({ success: false, error: 'Invalid callback status' }, { status: 400 })
     }
 
     const finalStatus = kind === 'fail' ? 'FAILED' : kind === 'cancel' ? 'CANCELLED' : reportedStatus

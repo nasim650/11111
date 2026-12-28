@@ -4,8 +4,9 @@ import { db } from '@/lib/db'
 export async function GET(request: NextRequest) {
   try {
     const url = new URL(request.url)
-    const q = url.searchParams.get('q') || ''
-    const limit = Math.min(10, Math.max(1, parseInt(url.searchParams.get('limit') || '5')))
+    const q = (url.searchParams.get('q') || '').trim().slice(0, 100)
+    const requested = Number.parseInt(url.searchParams.get('limit') || '5', 10)
+    const limit = Number.isFinite(requested) ? Math.min(10, Math.max(1, requested)) : 5
 
     if (!q || q.length < 2) {
       return NextResponse.json({

@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json(
       {
         success: true,
-        data: { user: userWithoutPassword, token },
+        data: { user: userWithoutPassword },
       },
       { status: 201 },
     )
@@ -67,6 +67,7 @@ export async function POST(request: NextRequest) {
       path: '/',
       maxAge: 7 * 24 * 60 * 60,
     })
+    response.headers.set('Cache-Control', 'private, no-store')
     return response
   } catch (error) {
     if (error instanceof OtpDeliveryUnavailableError)

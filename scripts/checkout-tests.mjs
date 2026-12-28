@@ -77,11 +77,12 @@ async function test() {
     return Response.json({ success: true })
   }
   const { NextRequest } = load('next/server')
+  let fixtureClient = 0
   async function call(route, method, body, status, cookie = '', id = '') {
     const req = new NextRequest(origin + '/api/' + route.replace('[id]', id), {
       method,
       body: JSON.stringify(body),
-      headers: { origin, cookie, 'Content-Type': 'application/json' },
+      headers: { origin, host: new URL(origin).host, cookie, 'Content-Type': 'application/json', 'cf-connecting-ip': '192.0.2.' + (++fixtureClient) },
     })
     const res = await load(src('app/api/' + route.split('?')[0] + '/route.ts'))[method](req, {
       params: Promise.resolve({ id }),
@@ -122,7 +123,7 @@ async function test() {
     guestName: address.name,
     guestPhone: address.phone,
     guestAddress: addressLine(address),
-    expectedTotal: 480,
+    expectedTotal: 540,
     paymentMethod: 'cod',
     items: [{ productId, quantity: 1 }],
     clientRequestId: secret(),
@@ -177,7 +178,7 @@ async function test() {
     orderId: prepaid.data.id,
     event: 'test',
     status: 'VALID',
-    amount: 480,
+    amount: 540,
     validation: { status: 'VALID' },
   })
   const checked = await call('orders/[id]', 'GET', undefined, 200, prepaid.cookie, prepaid.data.id)
@@ -207,6 +208,10 @@ async function test() {
   assert.equal(account.data.user.isVerified, true)
   const userId = account.data.user.id
   assert.equal((await db.cartItem.findFirst({ where: { userId } })).quantity, 2)
+  await call('users/[id]', 'PUT', { role: 'admin' }, 403, account.cookie, userId)
+  await call('users/[id]', 'PUT', { email: 'new-test-email@example.invalid' }, 403, account.cookie, userId)
+  assert.equal((await db.user.findUnique({ where: { id: userId } })).role, 'customer')
+  assert.notEqual((await db.user.findUnique({ where: { id: userId } })).email, 'new-test-email@example.invalid')
   const saved = await call('addresses', 'POST', { ...addressPayload(address), userId }, 201, account.cookie)
   const edited = await call(
     'addresses/[id]',
@@ -246,12 +251,14 @@ async function test() {
   const full = await call(
     'orders',
     'POST',
-    { ...member, items: [{ productId, quantity: 2 }], buyNow: false, couponCode: 'SAVE', expectedTotal: 756 },
+    { ...member, items: [{ productId, quantity: 2 }], buyNow: false, couponCode: 'SAVE', expectedTotal: 896 },
     201,
     account.cookie,
   )
-  assert.equal(full.data.totalAmount, 756)
+  assert.equal(full.data.totalAmount, 896)
   assert.equal(await db.cartItem.count({ where: { userId } }), 0)
+  const freeDelivery = await call('orders', 'POST', { ...member, items: [{ productId, quantity: 5 }], expectedTotal: 2100 }, 201, account.cookie)
+  assert.equal(freeDelivery.data.deliveryCharge, 0)
   console.log(
     'PASS signup OTP, resend cooldown, cart merge, saved address, Buy now, free shipping and coupon recalculation',
   )

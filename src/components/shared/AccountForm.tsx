@@ -297,7 +297,7 @@ export default function AccountForm({ mode }: { mode: Mode }) {
                 />
                 {signup || reset ? (
                   <>
-                    <p className="kk-note">{t('Use at least 6 characters.', 'কমপক্ষে ৬ অক্ষর দিন।')}</p>
+                    <p className="kk-note">{t('Use at least 12 characters (up to 72 UTF-8 bytes).', 'কমপক্ষে ১২ অক্ষর দিন।')}</p>
                     <Password
                       value={repeat}
                       set={setRepeat}

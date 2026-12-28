@@ -82,8 +82,8 @@ export function isValidBangladeshPhone(value: string): boolean {
 
 export function validateStrongPassword(password: unknown): string | null {
   if (typeof password !== 'string') return 'Password is required'
-  if (password.length < 6) return 'Password must be at least 6 characters'
-  if (password.length > 128) return 'Password must be 128 characters or fewer'
+  if (password.length < 12) return 'Password must be at least 12 characters'
+  if (new TextEncoder().encode(password).length > 72) return 'Password must be 72 UTF-8 bytes or fewer'
   return null
 }
 

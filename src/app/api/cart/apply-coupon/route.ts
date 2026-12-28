@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { cartOwner } from '@/lib/cart-owner'
+import { rateLimitOrResponse } from '@/lib/security'
 import { shippingSettings, shippingConfigKeys, calculateShipping } from '@/lib/shipping'
 import { cleanText, normalizeCouponCode } from '@/lib/validation'
 
 export async function POST(request: NextRequest) {
   try {
+    const denied = await rateLimitOrResponse(request, 'cart-coupon', 20, 60_000)
+    if (denied) return denied
     const body = await request.json()
-    const userId = cleanText(body.userId, 80)
-    const sessionId = cleanText(body.sessionId, 120)
+    const userId = body.userId
+    const sessionId = body.sessionId
     const couponCode = normalizeCouponCode(body.couponCode)
 
     if (!couponCode || (!userId && !sessionId)) {
@@ -16,6 +20,9 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
+
+    const owner = await cartOwner(request, userId, sessionId)
+    if (!owner.ok) return NextResponse.json({ success: false, error: owner.error }, { status: owner.status })
 
     // Find the coupon
     const coupon = await db.coupon.findUnique({
@@ -63,9 +70,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Get cart items to calculate subtotal
-    const where: Record<string, unknown> = {}
-    if (userId) where.userId = userId
-    if (sessionId) where.sessionId = sessionId
+    const where = owner.where
 
     const cartItems = await db.cartItem.findMany({
       where,

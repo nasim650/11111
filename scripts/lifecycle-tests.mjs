@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Live lifecycle test suite — exercises full CRUD/upload/order flows
- * against the running app with TEST-prefixed entities on the real DB.
+ * against an explicitly designated disposable LOCAL database only.
  *
  * Usage: node scripts/lifecycle-tests.mjs
  * Exit 0 = all passed; 1 = failures.
@@ -12,8 +12,10 @@
  */
 
 const BASE = process.env.PROBE_BASE_URL || 'http://localhost:3000'
-const ADMIN_ID = process.env.PROBE_ADMIN_ID || 'admin@khatikhadyo.com'
-const ADMIN_PW = process.env.PROBE_ADMIN_PW || 'admin123'
+const ADMIN_ID = process.env.PROBE_ADMIN_ID
+const ADMIN_PW = process.env.PROBE_ADMIN_PW
+if (!ADMIN_ID || !ADMIN_PW || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(BASE).hostname)) throw new Error('Use a loopback-only test server and explicitly supplied test credentials')
+if (process.env.PROBE_DISPOSABLE_TEST_DB !== '1' || !['localhost','127.0.0.1','[::1]'].includes(new URL(process.env.DATABASE_URL || 'postgresql://invalid.invalid/invalid').hostname)) throw new Error('A disposable LOCAL test database is required; never use the production database')
 const RUN = Date.now() // unique suffix so stale leftovers can never collide
 
 import { randomBytes } from 'node:crypto'
@@ -31,7 +33,7 @@ function record(name, pass, detail = '') {
 
 async function req(method, path, { body, token, origin, form, headers = {} } = {}) {
   const h = { ...headers }
-  if (token) h['Authorization'] = `Bearer ${token}`
+  if (token) h['Cookie'] = token
   if (origin !== false) h['Origin'] = origin || BASE
   let payload
   if (form) {
@@ -43,7 +45,7 @@ async function req(method, path, { body, token, origin, form, headers = {} } = {
   const res = await fetch(`${BASE}${path}`, { method, headers: h, body: payload })
   let json = null
   try { json = await res.json() } catch { /* non-json */ }
-  return { status: res.status, json }
+  return { status: res.status, json, cookie: res.headers.get('set-cookie')?.split(';')[0] }
 }
 
 function itemsOf(res) {
@@ -60,7 +62,7 @@ const PNG_1x1 = Buffer.from(
 
 async function main() {
   const login = await req('POST', '/api/auth/login', { body: { identifier: ADMIN_ID, password: ADMIN_PW }, origin: false })
-  const admin = login.json?.data?.token
+  const admin = login.status < 300 ? login.cookie : null
   if (!admin) { console.error('FATAL: admin login failed'); process.exit(1) }
 
   // ══ 1. UPLOAD CYCLE ═══════════════════════════════════════════
@@ -379,7 +381,7 @@ async function main() {
       cleanup.push({ label: 'user', run: () => req('DELETE', `/api/users/${userId}`, { token: admin }) })
 
       const login = await req('POST', '/api/auth/login', { body: { identifier: email, password: fixturePassword }, origin: false })
-      const userToken = login.json?.data?.token
+      const userToken = login.status < 300 ? login.cookie : null
       record('user: login works while active', Boolean(userToken))
 
       if (userToken) {

@@ -15,8 +15,26 @@ function getManagedUploadPath(url: string): string | null {
   return filePath
 }
 
-export async function deleteManagedMedia(urls: Array<string | null | undefined>) {
-  const uniqueUrls = [...new Set(urls.filter((url): url is string => Boolean(url)))]
+export async function isMediaInUse(url: string): Promise<boolean> {
+  const checks = await Promise.all([
+    db.productImage.count({ where: { url } }),
+    db.productVideo.count({ where: { OR: [{ url }, { thumbnail: url }] } }),
+    db.category.count({ where: { OR: [{ image: url }, { bannerImage: url }] } }),
+    db.subcategory.count({ where: { image: url } }),
+    db.banner.count({ where: { OR: [{ desktopImage: url }, { mobileImage: url }] } }),
+    db.orderItem.count({ where: { image: url } }),
+    db.siteConfig.count({ where: { value: url } }),
+  ])
+  return checks.some(Boolean)
+}
+export async function deleteManagedMedia(urls: Array<string | null | undefined>, explicit = false) {
+  const candidates = [...new Set(urls.filter((url): url is string => Boolean(url)))]
+  const uniqueUrls: string[] = []
+  for (const url of candidates) {
+    if (await isMediaInUse(url)) { if (explicit) throw new Error('Media is still referenced'); continue }
+    if (!explicit && await db.mediaFile.count({ where: { url } })) continue
+    uniqueUrls.push(url)
+  }
   const managedUrls = uniqueUrls.filter((url) => getManagedUploadPath(url))
   const cloudinaryUrls = uniqueUrls
     .map((url) => ({ url, publicId: getCloudinaryPublicId(url) }))
@@ -32,7 +50,8 @@ export async function deleteManagedMedia(urls: Array<string | null | undefined>)
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code
         if (code !== 'ENOENT') {
-          console.error(`Failed to delete uploaded media: ${url}`, error)
+          if (explicit) throw error
+          console.error('Failed to delete uploaded media', error)
         }
       }
     })
@@ -43,7 +62,8 @@ export async function deleteManagedMedia(urls: Array<string | null | undefined>)
       try {
         await deleteCloudinaryAsset(publicId)
       } catch (error) {
-        console.error(`Failed to delete Cloudinary media: ${url}`, error)
+        if (explicit) throw error
+        console.error('Failed to delete Cloudinary media', error)
       }
     })
   )

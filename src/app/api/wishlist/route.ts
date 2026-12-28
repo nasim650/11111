@@ -5,14 +5,10 @@ import { getUserFromRequest } from '@/lib/request-user'
 export async function GET(request: NextRequest) {
   try {
     const authUser = await getUserFromRequest(request)
-    const userId = authUser?.userId || new URL(request.url).searchParams.get('userId')
-
-    if (!userId) {
-      return NextResponse.json(
-        { success: false, error: 'User ID is required' },
-        { status: 400 }
-      )
-    }
+    if (!authUser) return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 })
+    const requestedUserId = new URL(request.url).searchParams.get('userId')
+    if (requestedUserId && requestedUserId !== authUser.userId) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 })
+    const userId = authUser.userId
 
     const wishlist = await db.wishlist.findMany({
       where: { userId },

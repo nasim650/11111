@@ -108,11 +108,11 @@ export default function AdminMediaPage() {
     if (!deleteId) return
     try {
       const res = await authFetch(`/api/media/${deleteId}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error('Failed to delete')
+      if (!res.ok) throw new Error(await getApiErrorMessage(res, 'Failed to delete'))
       toast.success('File deleted')
       fetchFiles()
-    } catch {
-      toast.error('Failed to delete file')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to delete file')
     } finally {
       setDeleteId(null)
     }
@@ -160,7 +160,7 @@ export default function AdminMediaPage() {
                 <span>💡 Smart Asset Upload & Optimization Standard</span>
               </div>
               <p className="text-[11px] text-amber-800/90 dark:text-amber-200/80">
-                High-resolution DSLR photos, PNGs, WebP, and vector graphics of any file size are accepted. All uploaded media is automatically optimized into responsive WebP formats for high-speed storefront loading.
+                JPEG, PNG, WebP and GIF images are accepted (up to 50 MB total per upload). Cloudinary optimizes delivery for the storefront.
               </p>
             </div>
 
@@ -171,7 +171,7 @@ export default function AdminMediaPage() {
             <Input
               type="file"
               multiple
-              accept="image/*,video/*,.pdf,.doc,.docx"
+              accept="image/jpeg,image/png,image/webp,image/gif"
               onChange={(e) => e.target.files && handleUpload(e.target.files)}
               className="max-w-xs mx-auto"
               disabled={uploading}

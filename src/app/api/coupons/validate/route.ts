@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { rateLimitOrResponse } from '@/lib/security'
 import { normalizeCouponCode, numberInRange } from '@/lib/validation'
 
 export async function POST(request: NextRequest) {
   try {
+    const denied = await rateLimitOrResponse(request, 'coupon-validate', 15, 60_000)
+    if (denied) return denied
     const body = await request.json()
     const { code, totalAmount: orderAmount } = body
     const couponCode = normalizeCouponCode(code)

@@ -8,6 +8,9 @@ import { isAdmin, getPaginationParams, paginatedResponse, generateOrderNumber } 
 import { validateCheckout, validationError } from '@/lib/validation'
 import { invalidateCacheByPrefix } from '@/lib/cache'
 import { appendPaymentLog } from '@/lib/sslcommerz'
+import { rateLimitOrResponse } from '@/lib/security'
+import { rateLimit } from '@/lib/rate-limit'
+import { createHash } from 'node:crypto'
 
 export async function GET(request: NextRequest) {
   try {
@@ -72,6 +75,8 @@ export async function POST(request: NextRequest) {
   let owner: string|null = null
   let secret = ''
   try {
+    const denied = await rateLimitOrResponse(request, 'order-create', 8, 10 * 60_000)
+    if (denied) return denied
     const body = await request.json()
     if (typeof body.clientRequestId === 'string' && body.clientRequestId.length > 0 && body.clientRequestId.length <= 64) {
       clientRequestId = body.clientRequestId
@@ -140,6 +145,13 @@ export async function POST(request: NextRequest) {
         )
       }
       shippingAddress = { name:address.name, phone:address.phone, address:orderAddress(address) }
+    }
+
+    const recipient = shippingAddress?.phone || guestPhone || userId
+    if (recipient) {
+      const key = createHash('sha256').update(recipient).digest('hex')
+      const result = await rateLimit('order-recipient:' + key, 8, 60 * 60_000)
+      if (!result.success) return NextResponse.json({ success: false, error: 'Too many order attempts; try later' }, { status: 429 })
     }
 
     // Verify prices server-side
@@ -287,6 +299,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    discountAmount = Math.max(0, Math.min(discountAmount, subtotal))
     const totalAmount = subtotal + deliveryCharge - discountAmount - loyaltyDiscount
 
     // Validate total amount is positive
@@ -308,7 +321,7 @@ export async function POST(request: NextRequest) {
       // Deduct stock atomically for each item
       for (const item of verifiedItems) {
         const result = await tx.product.updateMany({
-          where: { id: item.productId, stock: { gte: item.quantity } },
+          where: { id: item.productId, status: 'active', stock: { gte: item.quantity } },
           data: { stock: { decrement: item.quantity } },
         })
         if (result.count === 0) {
@@ -324,6 +337,7 @@ export async function POST(request: NextRequest) {
           where: {
             code: validatedCouponCode,
             isActive: true,
+            validFrom: { lte: new Date() }, validTo: { gte: new Date() },
             ...(validatedCouponUsageLimit !== null
               ? { usedCount: { lt: validatedCouponUsageLimit } }
               : {}),
@@ -416,28 +430,18 @@ export async function POST(request: NextRequest) {
 
       // ─── Deduct loyalty points if redeemed at checkout ─────────────────
       if (loyaltyRedeemedPoints > 0 && userId) {
-        const userBalance = await tx.user.findUnique({
-          where: { id: userId },
-          select: { loyaltyBalance: true },
+        const claimed = await tx.user.updateMany({
+          where: { id: userId, loyaltyBalance: { gte: loyaltyRedeemedPoints } },
+          data: { loyaltyBalance: { decrement: loyaltyRedeemedPoints } },
         })
-
-        if (userBalance) {
-          const newBalance = userBalance.loyaltyBalance - loyaltyRedeemedPoints
-          await tx.loyaltyPoint.create({
-            data: {
-              userId,
-              points: -loyaltyRedeemedPoints,
-              balance: newBalance,
-              type: 'redeem',
-              description: `Redeemed ${loyaltyRedeemedPoints} points at checkout (৳${loyaltyRedeemedPoints} discount)`,
-              orderId: order.id,
-            },
-          })
-          await tx.user.update({
-            where: { id: userId },
-            data: { loyaltyBalance: newBalance },
-          })
-        }
+        if (!claimed.count) throw new Error('Loyalty balance changed')
+        const updatedUser = await tx.user.findUniqueOrThrow({
+          where: { id: userId }, select: { loyaltyBalance: true },
+        })
+        await tx.loyaltyPoint.create({
+          data: { userId, points: -loyaltyRedeemedPoints, balance: updatedUser.loyaltyBalance,
+            type: 'redeem', description: 'Points redeemed at checkout', orderId: order.id },
+        })
       }
 
       return order
@@ -464,6 +468,7 @@ export async function POST(request: NextRequest) {
         return orderResponse(request,existingOrder,owner,secret,true)
       }
     }
+    if (error instanceof Error && /^(Insufficient stock|Coupon usage limit|Loyalty balance changed)/.test(error.message)) return NextResponse.json({ success: false, error: 'Cart availability changed. Refresh your cart and try again.' }, { status: 409 })
     console.error('Create order error:', error)
     return NextResponse.json(
       { success: false, error: 'Internal server error' },

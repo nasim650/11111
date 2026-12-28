@@ -95,6 +95,7 @@ export function getCloudinaryPublicId(url: string): string | null {
 
   try {
     const parsed = new URL(url)
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com' || !parsed.pathname.startsWith('/' + name + '/')) return null
     const marker = '/image/upload/'
     const markerIndex = parsed.pathname.indexOf(marker)
     if (markerIndex === -1) return null

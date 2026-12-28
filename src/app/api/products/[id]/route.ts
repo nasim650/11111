@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getCachedData, invalidateCacheByPrefix } from '@/lib/cache'
-import { getUserRoleFromRequest } from '@/lib/request-user'
+import { getUserRoleFromRequest, getUserIdFromRequest } from '@/lib/request-user'
 import { isAdmin } from '@/lib/utils'
 import { productSlug } from '@/lib/product-url'
 import { deleteManagedMedia } from '@/lib/media'
@@ -13,14 +13,15 @@ export async function GET(
   try {
     const { id } = await params
     const url = new URL(request.url)
-    const userId = url.searchParams.get('userId')
+    const requestedUserId = url.searchParams.get('userId')
+    const userId = requestedUserId && requestedUserId === await getUserIdFromRequest(request) ? requestedUserId : null
     const compareIds = url.searchParams.get('compareIds')
 
     const product = await getCachedData(
-            { key: `product:${id}`, tags: ['products'], revalidate: 600 },
+            { key: `product:v3:${id}`, tags: ['products'], revalidate: 600 },
             async () => db.product.findUnique({
               where: { id },
-              include: { images: { orderBy: { sortOrder: 'asc' } }, category: true, subcategory: true, reviews: { where: { isApproved: true, isActive: true }, include: { user: { select: { name: true, avatar: true } } }, orderBy: { createdAt: 'desc' }, take: 5 } },
+              include: { images: { orderBy: { sortOrder: 'asc' } }, category: true, subcategory: true, reviews: { where: { isApproved: true, isActive: true }, select: { id: true, rating: true, comment: true, createdAt: true, isVerified: true, user: { select: { name: true, avatar: true } } }, orderBy: { createdAt: 'desc' }, take: 5 } },
             })
           )
 

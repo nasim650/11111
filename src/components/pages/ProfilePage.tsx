@@ -1,5 +1,5 @@
 'use client'
-import { asciiDigits, isValidBangladeshPhone, normalizePhone } from '@/lib/validation'
+import { asciiDigits, isValidBangladeshPhone, normalizePhone, normalizeEmail, validateStrongPassword } from '@/lib/validation'
 import { addressPayload } from '@/lib/checkout-address'
 
 import { useEffect, useReducer, useState, useRef } from 'react'
@@ -144,6 +144,8 @@ export default function ProfilePage() {
   const [emailTouched, setEmailTouched] = useState(false)
   const [phoneTouched, setPhoneTouched] = useState(false)
 
+  const [profilePassword, setProfilePassword] = useState('')
+  const identityChanged = normalizeEmail(email) !== normalizeEmail(user?.email) || normalizePhone(phone) !== normalizePhone(user?.phone)
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
@@ -250,25 +252,28 @@ export default function ProfilePage() {
       return
     }
 
+    if (identityChanged && !profilePassword) { toast.error('Enter your current password to change email or phone'); return }
     setSaving(true)
     try {
       const res = await fetch(`/api/users/${user.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim(), email: email.trim().toLowerCase() || null, phone: normalizePhone(phone) }),
+        body: JSON.stringify({ name: name.trim(), email: normalizeEmail(email), phone: normalizePhone(phone), ...(identityChanged ? { currentPassword: profilePassword } : {}) }),
       })
       const data = await res.json()
-      if (!res.ok || !data.success) throw new Error('Failed to update profile')
+      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to update profile')
       if (user) {
         setUser({ ...user, ...data.data })
       }
-      toast.success('Profile updated successfully!')
+      setProfilePassword('')
+      toast.success(identityChanged ? 'Profile updated. Sign in again to protect your account.' : 'Profile updated successfully!')
+      if (identityChanged) { logout(); navigate('login'); return }
       setEditing(false)
       setNameTouched(false)
       setEmailTouched(false)
       setPhoneTouched(false)
-    } catch {
-      toast.error('Failed to update profile')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to update profile')
     } finally {
       setSaving(false)
     }
@@ -279,10 +284,8 @@ export default function ProfilePage() {
       toast.error('Please fill in both password fields')
       return
     }
-    if (newPassword.length < 6) {
-      toast.error('New password must be at least 6 characters')
-      return
-    }
+    const passwordError = validateStrongPassword(newPassword)
+    if (passwordError) { toast.error(passwordError); return }
     if (newPassword !== confirmNewPassword) {
       toast.error('Passwords do not match')
       return
@@ -648,6 +651,7 @@ export default function ProfilePage() {
                         className="rounded-lg"
                         onClick={() => {
                           setEditing(false)
+                          setProfilePassword('')
                           setName(user?.name || '')
                           setEmail(user?.email || '')
                           setPhone(user?.phone || '')
@@ -763,6 +767,12 @@ export default function ProfilePage() {
                       )}
                     </div>
                   </div>
+                  {editing && identityChanged && <div className="space-y-2">
+                    <Label htmlFor="profile-reauth">Current password (required to change email or phone)</Label>
+                    <Input id="profile-reauth" type="password" autoComplete="current-password" value={profilePassword}
+                      onChange={event => setProfilePassword(event.target.value)} />
+                    <p className="text-xs text-muted-foreground">Changing your login details signs out existing sessions.</p>
+                  </div>}
                   {editing && (
                     <motion.div
                       initial={{ opacity: 0, height: 0 }}
@@ -1177,9 +1187,9 @@ export default function ProfilePage() {
                         </p>
                       </motion.div>
                     )}
-                    {newPassword.length > 0 && newPassword.length < 6 && (
+                    {newPassword.length > 0 && newPassword.length < 12 && (
                       <p className="text-xs text-amber-600 flex items-center gap-1">
-                        <AlertTriangle className="h-3 w-3" /> Password must be at least 6 characters
+                        <AlertTriangle className="h-3 w-3" /> Password must be at least 12 characters
                       </p>
                     )}
                   </div>

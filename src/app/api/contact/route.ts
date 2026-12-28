@@ -4,6 +4,7 @@ import { getUserRoleFromRequest } from '@/lib/request-user'
 import { isAdmin, getPaginationParams, paginatedResponse } from '@/lib/utils'
 import { rateLimit, getClientIp } from '@/lib/rate-limit'
 import { validateContact, validationError } from '@/lib/validation'
+import { createHash } from 'node:crypto'
 
 // Valid subject categories
 const SUBJECT_CATEGORIES = [
@@ -14,36 +15,6 @@ const SUBJECT_CATEGORIES = [
   'Partnership',
   'Other',
 ] as const
-
-// Simple in-memory rate limiter: max 3 submissions per email per hour
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>()
-const MAX_SUBMISSIONS_PER_HOUR = 3
-const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000 // 1 hour
-
-function checkRateLimit(email: string): { allowed: boolean; remaining: number; resetAt: number } {
-  const now = Date.now()
-  const entry = rateLimitMap.get(email)
-
-  // Clean up expired entries
-  if (entry && now >= entry.resetAt) {
-    rateLimitMap.delete(email)
-  }
-
-  const current = rateLimitMap.get(email)
-
-  if (!current) {
-    const resetAt = now + RATE_LIMIT_WINDOW_MS
-    rateLimitMap.set(email, { count: 1, resetAt })
-    return { allowed: true, remaining: MAX_SUBMISSIONS_PER_HOUR - 1, resetAt }
-  }
-
-  if (current.count >= MAX_SUBMISSIONS_PER_HOUR) {
-    return { allowed: false, remaining: 0, resetAt: current.resetAt }
-  }
-
-  current.count += 1
-  return { allowed: true, remaining: MAX_SUBMISSIONS_PER_HOUR - current.count, resetAt: current.resetAt }
-}
 
 export async function GET(request: NextRequest) {
   try {
@@ -129,13 +100,14 @@ export async function POST(request: NextRequest) {
     }
 
     // --- Rate Limiting ---
-    const rateLimitResult = checkRateLimit(email)
-    if (!rateLimitResult.allowed) {
-      const resetDate = new Date(rateLimitResult.resetAt)
+    const key = createHash('sha256').update(email.toLowerCase().trim()).digest('hex')
+    const rateLimitResult = await rateLimit('contact-identity:' + key, 3, 60 * 60_000)
+    if (!rateLimitResult.success) {
+      const resetDate = new Date(rateLimitResult.reset)
       return NextResponse.json(
         {
           success: false,
-          error: `Rate limit exceeded. You can submit a maximum of ${MAX_SUBMISSIONS_PER_HOUR} messages per hour. Please try again after ${resetDate.toLocaleTimeString()}.`,
+          error: `Rate limit exceeded. You can submit a maximum of ${3} messages per hour. Please try again after ${resetDate.toLocaleTimeString()}.`,
         },
         { status: 429 }
       )

@@ -15,7 +15,6 @@ export async function GET(request: NextRequest) {
 
     const where: Record<string, unknown> = {}
     if (productId) where.productId = productId
-    if (userId) where.userId = userId
     const adminScope = url.searchParams.get('scope') === 'admin'
     if (adminScope || isApproved === 'false') {
       const user = await getUserFromRequest(request)
@@ -24,6 +23,7 @@ export async function GET(request: NextRequest) {
       if (status === 'pending') { where.isActive = true; where.isApproved = false }
       if (status === 'approved') { where.isActive = true; where.isApproved = true }
       if (status === 'rejected') where.isActive = false
+      if (userId) where.userId = userId
       if (!adminScope && isApproved === 'false') where.isApproved = false
     } else {
       where.isApproved = true
@@ -45,7 +45,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       data: {
-        ...paginatedResponse(reviews, total, page, limit),
+        ...paginatedResponse(adminScope || isApproved === 'false' ? reviews : reviews.map(review => ({
+          id: review.id, productId: review.productId, rating: review.rating,
+          comment: review.comment, isVerified: review.isVerified, createdAt: review.createdAt,
+          user: { name: review.user.name, avatar: review.user.avatar },
+        })), total, page, limit),
         ...(adminScope ? { statusCounts: grouped.reduce((counts, row) => {
           const status = !row.isActive ? 'rejected' : row.isApproved ? 'approved' : 'pending'
           counts[status] += row._count._all

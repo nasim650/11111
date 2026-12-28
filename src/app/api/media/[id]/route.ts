@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { csrfGuard, rateLimitOrResponse, requireAdmin } from '@/lib/security'
-import { deleteManagedMedia } from '@/lib/media'
+import { deleteManagedMedia, isMediaInUse } from '@/lib/media'
 
 export async function DELETE(
   request: NextRequest,
@@ -26,7 +26,8 @@ export async function DELETE(
     }
 
     // Delete the physical file (local or Cloudinary) and matching DB records by URL
-    await deleteManagedMedia([media.url])
+    if (await isMediaInUse(media.url)) return NextResponse.json({ success: false, error: 'Media is still referenced by products, banners, categories or orders' }, { status: 409 })
+    await deleteManagedMedia([media.url], true)
 
     // Safety net: delete by ID in case deleteManagedMedia didn't match the URL pattern
     await db.mediaFile.deleteMany({ where: { id } })

@@ -52,7 +52,7 @@ export async function GET(
         paymentMethod: order.paymentMethod,
         paymentStatus: order.paymentStatus,
         orderStatus: order.orderStatus,
-        payment: order.payment,
+        payment: order.payment ? { id: order.payment.id, transactionId: order.payment.transactionId, amount: order.payment.amount, status: order.payment.status, gateway: order.payment.gateway, paidAt: order.payment.paidAt } : null,
       },
     })
   } catch (error) {

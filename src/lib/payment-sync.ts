@@ -39,7 +39,7 @@ export async function recordPaymentEvent(params: {
       },
     })
 
-    const paid = isSuccessfulSSLCommerzStatus(params.status) && isSuccessfulSSLCommerzStatus(validationStatus || params.status)
+    const paid = isSuccessfulSSLCommerzStatus(params.status) && isSuccessfulSSLCommerzStatus(validationStatus)
     const alreadyPaid = existing?.status === 'paid'
 
     // Never downgrade a paid payment; only transition to paid from a non-paid state.
@@ -108,7 +108,7 @@ export async function recordPaymentEvent(params: {
     })
 
     return payment
-  })
+  }, { isolationLevel: 'Serializable' })
 }
 
 // Append a forensic entry to the payment log WITHOUT changing any state

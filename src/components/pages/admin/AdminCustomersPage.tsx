@@ -83,7 +83,7 @@ export default function AdminCustomersPage() {
       const res = await authFetch(`/api/users/${editing.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isActive: editing.isActive, role: editing.role }),
+        body: JSON.stringify({ isActive: editing.isActive }),
       })
       if (!res.ok) throw new Error('Failed to update')
       toast.success('Customer updated')
@@ -201,16 +201,7 @@ export default function AdminCustomersPage() {
           <DialogHeader><DialogTitle>Edit Customer</DialogTitle></DialogHeader>
           {editing && (
             <div className="space-y-4">
-              <div className="space-y-2">
-                <Label>Role</Label>
-                <Select value={editing.role ?? 'customer'} onValueChange={(v) => setEditing((prev) => ({ ...prev, role: v }) as Partial<Customer>)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="customer">Customer</SelectItem>
-                    <SelectItem value="admin">Admin</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              <div className="text-sm text-muted-foreground">Customer accounts cannot be promoted to staff from this panel. Staff access requires dedicated provisioning.</div>
               <div className="flex items-center gap-2">
                 <Switch checked={editing.isActive ?? true} onCheckedChange={(c) => setEditing((prev) => ({ ...prev, isActive: c }) as Partial<Customer>)} />
                 <Label>Active</Label>

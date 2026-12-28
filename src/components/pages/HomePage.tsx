@@ -274,7 +274,7 @@ function HeroBannerCarousel({ banners, navigate }: {
                               if (slug) navigate('product-detail', { slug })
                               else navigate('products')
                             } else {
-                              window.open(banner.ctaLink, '_blank')
+                              if (/^https:\/\//i.test(banner.ctaLink)) window.open(banner.ctaLink, '_blank', 'noopener,noreferrer')
                             }
                           } else {
                             navigate('products')
@@ -315,7 +315,7 @@ function HeroBannerCarousel({ banners, navigate }: {
                           if (slug) navigate('product-detail', { slug })
                           else navigate('products')
                         } else {
-                          window.open(banner.ctaLink, '_blank')
+                          if (/^https:\/\//i.test(banner.ctaLink)) window.open(banner.ctaLink, '_blank', 'noopener,noreferrer')
                         }
                       }
                     }}

@@ -12,8 +12,9 @@
  */
 
 const BASE = process.env.PROBE_BASE_URL || 'http://localhost:3000'
-const ADMIN_ID = process.env.PROBE_ADMIN_ID || 'admin@khatikhadyo.com'
-const ADMIN_PW = process.env.PROBE_ADMIN_PW || 'admin123'
+const ADMIN_ID = process.env.PROBE_ADMIN_ID
+const ADMIN_PW = process.env.PROBE_ADMIN_PW
+if (!ADMIN_ID || !ADMIN_PW || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(BASE).hostname)) throw new Error('Use a loopback-only test server and explicitly supplied test credentials')
 const RUN_PERF = process.argv.includes('--perf')
 
 const results = []
@@ -22,8 +23,9 @@ const perf = []
 async function req(method, path, { body, token, origin, headers = {}, raw } = {}) {
   const h = { ...headers }
   if (body !== undefined) h['Content-Type'] = 'application/json'
-  if (token) h['Authorization'] = `Bearer ${token}`
+  if (token) h['Cookie'] = token
   if (origin) h['Origin'] = origin
+  else if (token && !['GET','HEAD'].includes(method)) h['Origin'] = BASE
   const t0 = Date.now()
   const res = await fetch(`${BASE}${path}`, {
     method,
@@ -33,7 +35,7 @@ async function req(method, path, { body, token, origin, headers = {}, raw } = {}
   const ms = Date.now() - t0
   let json = null
   try { json = await res.json() } catch { /* non-json */ }
-  return { status: res.status, json, ms, text: raw ? await res.text().catch(() => '') : undefined }
+  return { status: res.status, json, cookie: res.headers.get('set-cookie')?.split(';')[0], ms, text: raw ? await res.text().catch(() => '') : undefined }
 }
 
 function record(name, pass, detail = '') {
@@ -44,7 +46,7 @@ function record(name, pass, detail = '') {
 async function main() {
   // ── admin session ──────────────────────────────────────────────
   const login = await req('POST', '/api/auth/login', { body: { identifier: ADMIN_ID, password: ADMIN_PW } })
-  const adminToken = login.json?.data?.token
+  const adminToken = login.status < 300 ? login.cookie : null
   if (!adminToken) {
     console.error('FATAL: admin login failed — cannot run suite')
     process.exit(1)

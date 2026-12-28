@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { uploadFolder, validUploadSignature } from '@/lib/upload-validation'
 import { getPaginationParams, paginatedResponse } from '@/lib/utils'
 import { csrfGuard, rateLimitOrResponse, requireAdmin } from '@/lib/security'
 import { writeFile, mkdir } from 'fs/promises'
@@ -11,7 +12,7 @@ import { isCloudinaryConfigured, uploadImageToCloudinary } from '@/lib/cloudinar
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'application/pdf']
 const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.mp4', '.pdf']
 const MAX_SIZE = 10 * 1024 * 1024 // 10MB
-const isVercel = process.env.VERCEL === '1'
+const requiresPersistentStorage = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1'
 
 function sanitizeFilename(name: string): string {
   const base = path.basename(name)
@@ -20,9 +21,10 @@ function sanitizeFilename(name: string): string {
 
 export async function GET(request: NextRequest) {
   try {
+    const admin = await requireAdmin(request)
+    if (!admin.ok) return admin.response
     const url = new URL(request.url)
-    const { page, limit, skip } = getPaginationParams(url)
-    if (limit > 200) return NextResponse.json({ success: false, error: 'Limit must be 1–200' }, { status: 400 })
+    const { page, limit, skip } = getPaginationParams(url, 200)
     const folder = url.searchParams.get('folder')
     const type = url.searchParams.get('type')
 
@@ -70,7 +72,7 @@ export async function POST(request: NextRequest) {
     const folder = sanitizeFilename((formData.get('folder') as string) || 'general')
     const alt = (formData.get('alt') as string) || null
 
-    if (!file) {
+    if (!(file instanceof Blob)) {
       return NextResponse.json(
         { success: false, error: 'File is required' },
         { status: 400 }
@@ -102,6 +104,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (!(await validUploadSignature(file))) return NextResponse.json({ success: false, error: 'Invalid file content' }, { status: 400 })
+    if (requiresPersistentStorage && !isCloudinaryConfigured()) return NextResponse.json({ success: false, error: 'Persistent image storage unavailable' }, { status: 503 })
     const safeExt = ext || '.jpg'
     let url: string
     let size = file.size
@@ -113,11 +117,11 @@ export async function POST(request: NextRequest) {
         size = uploaded.bytes || file.size
       } catch (cloudinaryError) {
         console.error('Cloudinary media upload failed:', cloudinaryError)
-        if (isVercel) {
+        if (requiresPersistentStorage) {
           return NextResponse.json(
             {
               success: false,
-              error: 'Cloudinary could not store the image. Verify CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in Vercel, then redeploy.',
+              error: 'Cloudinary could not store the image. Verify CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in hosting settings, then redeploy.',
             },
             { status: 502 }
           )
@@ -126,12 +130,12 @@ export async function POST(request: NextRequest) {
         url = local.url
         size = local.size
       }
-    } else if (isVercel) {
+    } else if (requiresPersistentStorage) {
       console.error('Media upload rejected: Cloudinary is not configured on Vercel')
       return NextResponse.json(
         {
           success: false,
-          error: 'Image storage is not configured. Add all three CLOUDINARY_* variables to the Vercel Production environment and redeploy.',
+          error: 'Image storage is not configured. Add all three CLOUDINARY_* variables to the hosting Production environment and redeploy.',
         },
         { status: 503 }
       )

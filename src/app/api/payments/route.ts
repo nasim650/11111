@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getUserRoleFromRequest } from '@/lib/request-user'
 import { getPaginationParams, isAdmin, paginatedResponse } from '@/lib/utils'
+import { safePaymentLog } from '@/lib/sslcommerz'
 
 export async function GET(request: NextRequest) {
   try {
@@ -50,7 +51,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: paginatedResponse(payments, total, page, limit),
+      data: paginatedResponse(payments.map(payment => ({ ...payment, gatewayResponse: safePaymentLog(payment.gatewayResponse) })), total, page, limit),
     })
   } catch (error) {
     console.error('Get payments error:', error)

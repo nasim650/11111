@@ -32,6 +32,10 @@ export function ownsGuestOrder(request: NextRequest, order: Owner) {
   return matches(order, request.cookies.get(cookieName(order.id))?.value)
 }
 export function publicOrder<T extends Owner>({ guestAccessTokenHash, guestAccessExpiresAt, ...rest }: T) {
+  if ('payment' in rest && rest.payment && typeof rest.payment === 'object') {
+    const { gatewayResponse, ...payment } = rest.payment as Record<string, unknown>
+    return { ...rest, payment }
+  }
   return rest
 }
 export function orderResponse<T extends Owner>(
