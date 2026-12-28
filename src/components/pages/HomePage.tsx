@@ -32,6 +32,7 @@ import { extractItems } from '@/lib/api'
 import ProductCard from '@/components/shared/ProductCard'
 import { toast } from 'sonner'
 import type { Banner, Category, Product, HomeInitialData } from '@/lib/home-data'
+import { defaultShippingSettings } from '@/lib/shipping'
 
 // Bengali category names mapping
 const bengaliCategoryNames: Record<string, string> = {
@@ -1016,6 +1017,129 @@ function HomeLoadingSkeleton() {
   )
 }
 
+// ── Customer review carousel ──
+type CustomerReview = {
+  id: string
+  productId: string
+  comment?: string
+  rating: number
+  isApproved?: boolean
+  isVerified?: boolean
+  user?: { name?: string }
+}
+
+const sampleReviewCards = [
+  { id: 'sample-1', name: 'নমুনা ১', comment: 'পণ্যের স্বাদ ও মান সম্পর্কে আপনার অভিজ্ঞতা এখানে দেখা যাবে।' },
+  { id: 'sample-2', name: 'নমুনা ২', comment: 'প্যাকেজিং ও ডেলিভারির অভিজ্ঞতা সম্পর্কে গ্রাহকের মন্তব্য এখানে থাকবে।' },
+  { id: 'sample-3', name: 'নমুনা ৩', comment: 'অর্ডার করার অভিজ্ঞতা ও পরামর্শ এখানে দেখা যাবে।' },
+]
+
+function CustomerReviewsSection({ products }: { products: Product[] }) {
+  const [reviews, setReviews] = useState<CustomerReview[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const rail = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ start: true, end: false })
+  useEffect(() => {
+    let active = true
+    fetch('/api/reviews?isApproved=true&limit=24')
+      .then(r => r.ok ? r.json() : [])
+      .then(value => { if (active) setReviews(extractItems<CustomerReview>(value)) })
+      .catch(() => {})
+      .finally(() => { if (active) setLoaded(true) })
+    return () => { active = false }
+  }, [])
+
+  const activeIds = new Set(products.map(p => p.id))
+  const real = reviews.filter(r => r.isApproved === true && activeIds.has(r.productId) && typeof r.comment === 'string' && r.comment.trim().length > 0)
+  const sample = real.length === 0
+  const cards = sample ? sampleReviewCards.map(r => ({ ...r, rating: 0, verified: false })) :
+    real.map(r => ({ id: r.id, name: r.user?.name?.trim() || 'গ্রাহক', comment: r.comment!, rating: Math.max(0, Math.min(5, Math.round(r.rating))), verified: r.isVerified === true }))
+  const measure = () => {
+    const el = rail.current
+    if (el) setEdges({ start: el.scrollLeft <= 2, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2 })
+  }
+  useEffect(() => {
+    measure()
+    const observer = new ResizeObserver(measure)
+    if (rail.current) observer.observe(rail.current)
+    return () => observer.disconnect()
+  }, [cards.length])
+  const move = (direction: number) => {
+    if (!rail.current) return
+    const first = rail.current.firstElementChild
+    const width = first?.getBoundingClientRect().width ?? rail.current.clientWidth
+    rail.current.scrollBy({ left: direction * (width + 16), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  }
+  return (
+    <section className="bg-white py-9 sm:py-12" aria-label="গ্রাহকের রিভিউ">
+      <div className="mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold tracking-wide text-emerald-700 uppercase">Customer reviews</p>
+            <h2 className="mt-1 text-xl font-bold text-stone-900 sm:text-2xl">গ্রাহকের মতামত</h2>
+            <p className="mt-1 text-sm leading-relaxed text-stone-600">{sample ? 'এগুলো শুধু নমুনা কার্ড — প্রকৃত গ্রাহকের রিভিউ নয়।' : 'আমাদের পণ্য নিয়ে প্রকাশিত গ্রাহক মতামত।'}</p>
+          </div>
+          {cards.length > 1 && <div className="flex gap-2">
+            <button type="button" aria-label="Previous review" disabled={edges.start} onClick={() => move(-1)} className="disabled:opacity-40 disabled:cursor-not-allowed flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 text-emerald-800 transition hover:border-emerald-600 hover:bg-emerald-50 focus-visible:ring-2 focus-visible:ring-emerald-600"><ChevronLeft className="size-5" /></button>
+            <button type="button" aria-label="Next review" disabled={edges.end} onClick={() => move(1)} className="disabled:opacity-40 disabled:cursor-not-allowed flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 text-emerald-800 transition hover:border-emerald-600 hover:bg-emerald-50 focus-visible:ring-2 focus-visible:ring-emerald-600"><ChevronRight className="size-5" /></button>
+          </div>}
+        </div>
+        <div ref={rail} onScroll={measure} className="flex flex-nowrap gap-4 overflow-x-auto snap-x snap-mandatory pb-2 [scrollbar-width:thin] [scrollbar-color:#cbd5c6_transparent]" aria-label="Review carousel" tabIndex={0}>
+          {cards.map(r => <article key={r.id} className="flex min-h-[176px] w-full shrink-0 snap-start flex-col justify-between rounded-xl border border-stone-200 bg-stone-50/40 p-5 sm:w-[calc((100%_-_1rem)/2)]">
+            <div>
+              {sample ? <span className="inline-flex rounded-full bg-stone-200 px-2.5 py-1 text-xs font-semibold text-stone-700">Sample Review · নমুনা</span> :
+                <div className="flex gap-1" aria-label={r.rating + ' out of 5 stars'}>{Array.from({length:5}, (_,i) => <Star key={i} className={i<r.rating ? 'size-4 fill-amber-400 text-amber-500' : 'size-4 text-stone-300'} />)}</div>}
+              <p className="mt-3 text-sm leading-relaxed text-stone-800 line-clamp-4">{r.comment}</p>
+            </div>
+            <div className="mt-4 flex items-center gap-2.5 border-t border-stone-200 pt-3">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800">{r.name.slice(0,1)}</div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-stone-900">{r.name}</p>
+                <p className="text-xs text-stone-600">{sample ? 'শুধু ডিজাইনের উদাহরণ' : r.verified ? 'Verified purchase' : 'গ্রাহক মতামত'}</p>
+              </div>
+            </div>
+          </article>)}
+        </div>
+        {!loaded && <p className="sr-only" role="status">Loading customer reviews</p>}
+      </div>
+    </section>
+  )
+}
+
+function FAQSection() {
+  const { siteConfig, navigate } = useAppStore()
+  const base = siteConfig?.shippingCharge ?? defaultShippingSettings.shippingCharge
+  const extra = siteConfig?.additionalKgCharge ?? defaultShippingSettings.additionalKgCharge
+  const threshold = siteConfig?.freeShippingThreshold ?? defaultShippingSettings.freeShippingThreshold
+  const taka = (amount: number) => '৳' + amount.toLocaleString('bn-BD')
+  const faqs = [
+    { q: 'বাংলাদেশের কোথায় ডেলিভারি করা হয়?', a: 'বাংলাদেশের যেকোনো জেলায় ডেলিভারি করা হয়। সম্ভাব্য সময় ও মোট খরচ চেকআউটে দেখানো হয়।' },
+    { q: 'ডেলিভারি চার্জ কত?', a: 'প্রথম ১ কেজিতে ' + taka(base) + ', পরবর্তী প্রতি অতিরিক্ত কেজিতে ' + taka(extra) + '।' + (threshold > 0 ? ' পণ্যমূল্য ' + taka(threshold) + ' বা বেশি হলে ডেলিভারি ফ্রি।' : '') },
+    { q: 'কীভাবে অর্ডার ও পেমেন্ট করব?', a: (siteConfig?.enableCod ?? true) ? 'পণ্য কার্টে যোগ করে ঠিকানা লিখুন। Cash on Delivery বেছে অর্ডার করলে পণ্য হাতে পাওয়ার সময় মূল্য দিতে পারবেন।' : 'পণ্য কার্টে যোগ করে ঠিকানা লিখুন এবং চেকআউটে উপলভ্য পেমেন্ট পদ্ধতি বেছে নিন।' },
+    { q: 'অর্ডারের অবস্থা বা কোনো সমস্যা হলে কী করব?', a: 'Track Order থেকে অর্ডারের অবস্থা দেখুন। ডেলিভারি বা পণ্যের সমস্যা হলে আমাদের যোগাযোগ পেজের ফোন বা ইমেইলে জানান।' },
+  ]
+  return (
+    <section className="border-t border-stone-200 bg-stone-50 py-9 sm:py-12">
+      <div className="mx-auto grid w-full max-w-[1280px] gap-5 px-4 sm:px-6 lg:grid-cols-[minmax(230px,1fr)_minmax(0,2fr)] lg:gap-10 lg:px-8">
+        <div className="max-w-sm">
+          <p className="text-xs font-semibold tracking-wide text-emerald-700 uppercase">FAQ</p>
+          <h2 className="mt-1 text-xl font-bold text-stone-900 sm:text-2xl">সাধারণ প্রশ্ন ও উত্তর</h2>
+          <p className="mt-2 text-sm leading-relaxed text-stone-600">অর্ডার, ডেলিভারি ও পেমেন্টের প্রয়োজনীয় তথ্য এক জায়গায়।</p>
+          <button type="button" onClick={() => navigate('contact')} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-900 focus-visible:ring-2 focus-visible:ring-emerald-600">যোগাযোগ করুন <ArrowRight className="size-4" /></button>
+        </div>
+        <div className="space-y-2.5">
+          {faqs.map((faq,i) => <details key={faq.q} className="group rounded-xl border border-stone-200 bg-white" open={i === 0 ? true : undefined}>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 text-sm font-semibold text-stone-900 focus-visible:ring-2 focus-visible:ring-emerald-600 sm:text-base [&::-webkit-details-marker]:hidden">
+              {faq.q}<ChevronDown className="size-4 shrink-0 text-emerald-700 transition-transform group-open:rotate-180" />
+            </summary>
+            <p className="border-t border-stone-100 px-4 py-3 text-sm leading-relaxed text-stone-700">{faq.a}</p>
+          </details>)}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 // ── Main Component ──
 export default function HomePage({ initialData }: { initialData?: HomeInitialData }) {
   // Server-provided seed (RSC fetch) — when present, the initial client
@@ -1162,7 +1286,8 @@ export default function HomePage({ initialData }: { initialData?: HomeInitialDat
         <DealOfTheDaySection product={dealProduct} navigate={navigate} />
       )}
 
-
+      <CustomerReviewsSection products={allFetchedProducts} />
+      <FAQSection />
     </div>
   )
 }
