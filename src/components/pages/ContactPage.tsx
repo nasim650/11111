@@ -29,31 +29,9 @@ import { useAppStore } from '@/lib/store'
 import { toast } from 'sonner'
 
 const faqs = [
-  {
-    q: 'What are your delivery hours?',
-    a: 'We deliver between 9 AM and 9 PM every day, including weekends and holidays. Same-day delivery is available for orders placed before 2 PM within Dhaka city.',
-  },
-  {
-    q: 'How can I track my order?',
-    a: 'Once your order is shipped, you will receive an SMS and email with a tracking number. You can also track your order from the "My Orders" section in your account.',
-  },
-  {
-    q: 'What is your return policy?',
-    a: 'We offer a 7-day return policy for all products. If you receive a damaged or incorrect item, contact us within 48 hours for an immediate replacement or refund.',
-  },
-  {
-    q: 'Do you deliver outside Dhaka?',
-    a: 'Yes! We deliver across all 64 districts of Bangladesh. Delivery times vary from 2-5 business days depending on your location. Delivery charges apply based on distance.',
-  },
-  {
-    q: 'How can I become a supplier or partner?',
-    a: 'We are always looking for quality suppliers and partners. Please email us at partnerships@khatikhadyo.com with your business details and product catalog.',
-  },
-]
-
-const timeSlots = [
-  { day: 'Saturday - Thursday', hours: '9:00 AM - 9:00 PM' },
-  { day: 'Friday', hours: '2:00 PM - 9:00 PM' },
+  { q: 'How can I order?', a: 'Choose a product and quantity, add it to your cart, and enter your delivery details at checkout.' },
+  { q: 'How is my order confirmed?', a: 'Our team can contact you to confirm the order details.' },
+  { q: 'How can I ask about delivery or returns?', a: 'Please contact us using the phone, email or contact form on this page.' },
 ]
 
 const subjectOptions = [
@@ -207,36 +185,28 @@ export default function ContactPage() {
             {
               icon: Phone,
               title: 'Call Us',
-              info: siteConfig?.phone || '+880 1XXX-XXXXXX',
-              sub: 'Mon-Sat 9AM-9PM',
+              info: siteConfig?.phone || '',
+              sub: 'Contact us by phone',
               color: 'from-emerald-500 to-primary',
               iconBg: 'bg-emerald-100',
             },
             {
               icon: Mail,
               title: 'Email Us',
-              info: siteConfig?.email || 'info@khatikhadyo.com',
-              sub: 'We reply within 24 hours',
+              info: siteConfig?.email || '',
+              sub: 'Contact us by email',
               color: 'from-secondary to-amber-600',
               iconBg: 'bg-amber-100',
             },
             {
               icon: MapPin,
               title: 'Visit Us',
-              info: siteConfig?.address || 'Dhaka, Bangladesh',
-              sub: 'Our main office',
+              info: siteConfig?.address || '',
+              sub: 'Business address',
               color: 'from-teal-500 to-emerald-700',
               iconBg: 'bg-teal-100',
             },
-            {
-              icon: Clock,
-              title: 'Business Hours',
-              info: '9 AM - 9 PM',
-              sub: 'Fri: 2 PM - 9 PM',
-              color: 'from-orange-500 to-amber-600',
-              iconBg: 'bg-orange-100',
-            },
-          ].map((card, idx) => (
+          ].filter(card => card.info).map((card, idx) => (
             <motion.div key={idx} variants={staggerItem}>
               <Card className="group hover:shadow-lg transition-all duration-300 hover:-translate-y-1 border-0 shadow-md h-full">
                 <CardContent className="p-6">
@@ -291,7 +261,7 @@ export default function ContactPage() {
                         <Zap className="h-10 w-10 text-emerald-500" />
                       </div>
                       <h3 className="text-lg font-bold text-emerald-700 mb-2">Message Sent!</h3>
-                      <p className="text-muted-foreground text-sm">We&apos;ll get back to you within 24 hours</p>
+                      <p className="text-muted-foreground text-sm">Thank you for contacting us.</p>
                     </motion.div>
                   ) : (
                     <motion.form
@@ -422,7 +392,7 @@ export default function ContactPage() {
                   <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border-2 border-primary/20 animate-ping" style={{ animationDuration: '3s' }} />
                   <p className="font-semibold text-primary mb-1">Our Location</p>
                   <p className="text-sm text-muted-foreground max-w-[200px] mx-auto">
-                    {siteConfig?.address || 'Dhaka, Bangladesh'}
+                    {siteConfig?.address || ''}
                   </p>
                 </div>
                 {/* Corner decorations */}
@@ -431,28 +401,6 @@ export default function ContactPage() {
                 <div className="absolute top-0 right-0 w-8 h-8 border-t-2 border-r-2 border-primary/20 rounded-tr-lg" />
                 <div className="absolute bottom-0 left-0 w-8 h-8 border-b-2 border-l-2 border-primary/20 rounded-bl-lg" />
               </div>
-            </Card>
-
-            {/* Business Hours Card */}
-            <Card className="shadow-lg border-0 rounded-2xl">
-              <CardContent className="p-6">
-                <h3 className="font-semibold flex items-center gap-2 mb-4">
-                  <div className="h-8 w-8 rounded-lg bg-orange-100 flex items-center justify-center">
-                    <Clock className="h-4 w-4 text-orange-600" />
-                  </div>
-                  Business Hours
-                </h3>
-                <div className="space-y-3">
-                  {timeSlots.map((slot, idx) => (
-                    <div key={idx} className="flex justify-between items-center text-sm">
-                      <span className="text-muted-foreground">{slot.day}</span>
-                      <span className="font-medium bg-primary/10 text-primary px-3 py-1 rounded-full text-xs">
-                        {slot.hours}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
             </Card>
 
             {/* Social Links */}

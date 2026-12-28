@@ -229,25 +229,6 @@ export default function Navbar() {
   const cartSubtotal = mounted ? subtotal() : 0
   const siteName = siteConfig?.siteName || 'Khati Khadyo'
 
-  // ── Announcement promos ──
-  const promoTexts = useMemo(() => [
-    '🎉 Free Delivery on orders over ৳1,500!',
-    '🔥 Use code KHATI20 for 20% off your first order!',
-    '🚚 Same-day delivery in Dhaka!',
-    '⭐ 100% Authentic Bangladeshi Products',
-    '💰 Special prices on bulk orders',
-  ], [])
-
-  // ── Popular search categories ──
-  const popularCategories = useMemo(() => [
-    { name: 'Honey & Jaggery', slug: 'honey-jaggery', emoji: '🍯' },
-    { name: 'Ghee & Oils', slug: 'ghee-oils', emoji: '🫕' },
-    { name: 'Spices', slug: 'spices-masala', emoji: '🌶️' },
-    { name: 'Rice & Grains', slug: 'rice-grains', emoji: '🍚' },
-    { name: 'Tea', slug: 'tea-beverages', emoji: '🍵' },
-    { name: 'Sweets', slug: 'sweets-snacks', emoji: '🍬' },
-  ], [])
-
   // ── Scroll listener with compact mode ──
   useEffect(() => {
     const handleScroll = () => {
@@ -578,14 +559,14 @@ export default function Navbar() {
         )}
 
         {/* Popular categories */}
-        {!hasQuery && (
+        {!hasQuery && categories.length > 0 && (
           <div className="p-2">
             <p className="px-3 py-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
               <Flame className="size-3 text-amber-500" />
               Popular Categories
             </p>
             <div className="grid grid-cols-3 gap-1 px-2">
-              {popularCategories.map((cat) => (
+              {categories.slice(0, 6).map((cat) => (
                 <button
                   key={cat.slug}
                   type="button"
@@ -595,7 +576,6 @@ export default function Navbar() {
                     setShowSearchDropdown(false)
                   }}
                 >
-                  <span className="text-base">{cat.emoji}</span>
                   <span className="truncate group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors font-medium">{cat.name}</span>
                 </button>
               ))}
@@ -632,7 +612,7 @@ export default function Navbar() {
           1. TOP BAR (Announcement Strip) - Desktop Only
           ═══════════════════════════════════════════════════════════════════════════ */}
       <AnimatePresence>
-        {topBarVisible && (
+        {topBarVisible && siteConfig?.announcementEnabled !== false && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
@@ -649,11 +629,8 @@ export default function Navbar() {
                 {/* Single clean static announcement */}
                 <div className="flex-1 flex items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium tracking-wide">
-                    <Truck className="size-3.5 text-amber-300" />
-                    Free Delivery on orders above ৳1,500
-                    <span className="text-amber-300 font-bold mx-1.5">|</span>
                     <Sparkles className="size-3.5 text-amber-300" />
-                    Use Code: <span className="font-bold text-amber-300">KHATI20</span> for 20% OFF
+                    {siteConfig?.announcementText || 'শীতের দেশি পণ্যের সংগ্রহ'}
                   </span>
                 </div>
 

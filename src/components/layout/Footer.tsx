@@ -108,9 +108,9 @@ export default function Footer() {
   const description =
     siteConfig?.description ||
     'Premium authentic Bangladeshi food products delivered fresh to your doorstep.'
-  const phone = siteConfig?.phone || '+880 1XXX-XXXXXX'
-  const email = siteConfig?.email || 'info@khatikhadyo.com'
-  const address = siteConfig?.address || 'Dhaka, Bangladesh'
+  const phone = siteConfig?.phone || ''
+  const email = siteConfig?.email || ''
+  const address = siteConfig?.address || ''
   const socialLinks = siteConfig?.socialLinks || {}
   const currentYear = new Date().getFullYear()
 
@@ -128,61 +128,16 @@ export default function Footer() {
     { label: 'Privacy Policy', page: 'privacy' },
   ]
 
-  // Trust badges data
-  const trustBadges = [
-    { icon: ShieldCheck, title: '100% Authentic', subtitle: 'Genuine Products', color: 'text-emerald-400', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20' },
-    { icon: Truck, title: 'Free Delivery', subtitle: 'Over ৳1,500', color: 'text-amber-400', bg: 'bg-amber-500/10', border: 'border-amber-500/20' },
-    { icon: RotateCcw, title: 'Easy Returns', subtitle: '7-Day Policy', color: 'text-sky-400', bg: 'bg-sky-500/10', border: 'border-sky-500/20' },
-    { icon: Lock, title: 'Secure Payment', subtitle: 'SSL Encrypted', color: 'text-rose-400', bg: 'bg-rose-500/10', border: 'border-rose-500/20' },
-  ]
-
   // Social links config
   const socialButtons = [
-    { key: 'facebook', href: socialLinks.facebook || '#', icon: Facebook, label: 'Facebook', alwaysShow: true, hoverColor: 'hover:bg-blue-600 hover:text-white', hoverRing: 'group-hover:ring-blue-600/30' },
+    { key: 'facebook', href: socialLinks.facebook, icon: Facebook, label: 'Facebook', alwaysShow: false, hoverColor: 'hover:bg-blue-600 hover:text-white', hoverRing: 'group-hover:ring-blue-600/30' },
     { key: 'instagram', href: socialLinks.instagram, icon: Instagram, label: 'Instagram', alwaysShow: false, hoverColor: 'hover:bg-gradient-to-br hover:from-purple-600 hover:to-pink-500 hover:text-white', hoverRing: 'group-hover:ring-pink-500/30' },
     { key: 'twitter', href: socialLinks.twitter, icon: Twitter, label: 'Twitter', alwaysShow: false, hoverColor: 'hover:bg-sky-500 hover:text-white', hoverRing: 'group-hover:ring-sky-500/30' },
     { key: 'youtube', href: socialLinks.youtube, icon: Youtube, label: 'YouTube', alwaysShow: false, hoverColor: 'hover:bg-red-600 hover:text-white', hoverRing: 'group-hover:ring-red-600/30' },
-    { key: 'whatsapp', href: `https://wa.me/${phone.replace(/[^0-9]/g, '')}`, icon: MessageCircle, label: 'WhatsApp', alwaysShow: true, hoverColor: 'hover:bg-emerald-500 hover:text-white', hoverRing: 'group-hover:ring-emerald-500/30' },
   ]
 
   return (
     <footer className="mt-auto relative overflow-hidden">
-      {/* ── Trust Badges Row ── */}
-      <div className="relative bg-gradient-to-r from-emerald-800 via-emerald-900 to-emerald-800 border-t border-white/5">
-        <div className="absolute inset-0 opacity-[0.04]">
-          <svg className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <pattern id="trust-pattern" x="0" y="0" width="40" height="40" patternUnits="userSpaceOnUse">
-                <path d="M0 20h40M20 0v40" stroke="white" strokeWidth="0.5" />
-              </pattern>
-            </defs>
-            <rect width="100%" height="100%" fill="url(#trust-pattern)" />
-          </svg>
-        </div>
-        <div className="w-full max-w-[1600px] mx-auto px-4 py-6 relative z-10">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {trustBadges.map((badge, idx) => (
-              <motion.div
-                key={badge.title}
-                initial={{ opacity: 0, y: 10 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: idx * 0.1, duration: 0.4 }}
-                className={`flex items-center gap-3 px-4 py-3 rounded-xl ${badge.bg} border ${badge.border} backdrop-blur-sm group hover:scale-[1.02] transition-transform duration-200`}
-              >
-                <div className={`size-10 rounded-lg ${badge.bg} flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform duration-200`}>
-                  <badge.icon className={`h-5 w-5 ${badge.color}`} />
-                </div>
-                <div>
-                  <p className="text-white text-sm font-semibold leading-tight">{badge.title}</p>
-                  <p className="text-white/50 text-[11px] leading-tight">{badge.subtitle}</p>
-                </div>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </div>
-
       {/* ── Main Footer Content ── */}
       <div className="relative bg-gradient-to-b from-emerald-900 to-emerald-950">
         {/* Subtle pattern overlay */}
@@ -233,7 +188,7 @@ export default function Footer() {
               {/* Social Links with Circle Backgrounds */}
               <div className="flex items-center gap-3">
                 {socialButtons.map((social) => {
-                  if (!social.alwaysShow && !socialLinks[social.key as keyof typeof socialLinks]) return null
+                  if (!social.href) return null
                   return (
                     <a
                       key={social.key}
@@ -302,8 +257,7 @@ export default function Footer() {
                 <div className="h-px bg-gradient-to-r from-amber-400/30 via-amber-400/10 to-transparent" />
               </div>
               <ul className="space-y-1">
-                {categories.length > 0
-                  ? categories.slice(0, 8).map((cat) => (
+                {categories.slice(0, 8).map((cat) => (
                       <li key={cat.id}>
                         <button
                           onClick={() =>
@@ -318,23 +272,8 @@ export default function Footer() {
                           </span>
                         </button>
                       </li>
-                    ))
-                  : defaultCategories.map((cat) => (
-                      <li key={cat.slug}>
-                        <button
-                          onClick={() =>
-                            navigate('products', { category: cat.slug })
-                          }
-                          className="text-white/60 hover:text-white text-sm transition-all duration-200 flex items-center gap-2 group py-1.5 w-full"
-                        >
-                          <ChevronRight className="h-3 w-3 opacity-0 -ml-5 group-hover:opacity-100 group-hover:ml-0 transition-all duration-200 text-amber-400" />
-                          <span className="relative">
-                            {cat.name}
-                            <span className="absolute bottom-0 left-0 w-0 h-px bg-amber-400/50 group-hover:w-full transition-all duration-300" />
-                          </span>
-                        </button>
-                      </li>
                     ))}
+
               </ul>
             </div>
 
@@ -380,17 +319,6 @@ export default function Footer() {
                     <span>{email}</span>
                     <ExternalLink className="size-3 opacity-0 group-hover:opacity-100 transition-opacity" />
                   </a>
-                </li>
-                {/* Business Hours */}
-                <li className="flex items-start gap-3 text-sm text-white/60 group">
-                  <div className="size-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-amber-400/20 transition-colors">
-                    <Clock className="size-4 text-amber-400" />
-                  </div>
-                  <div>
-                    <p className="text-white/80 text-sm font-medium">Business Hours</p>
-                    <p className="text-white/50 text-xs mt-0.5">Sat–Thu: 9AM – 9PM</p>
-                    <p className="text-white/50 text-xs">Friday: Closed</p>
-                  </div>
                 </li>
               </ul>
 
@@ -487,15 +415,3 @@ export default function Footer() {
   )
 }
 
-// ─── Default Data ─────────────────────────────────────────────────────────────
-
-const defaultCategories = [
-  { name: 'Honey & Jaggery', slug: 'honey-jaggery' },
-  { name: 'Ghee & Oils', slug: 'ghee-oils' },
-  { name: 'Rice & Grains', slug: 'rice-grains' },
-  { name: 'Spices & Masala', slug: 'spices-masala' },
-  { name: 'Sweets & Snacks', slug: 'sweets-snacks' },
-  { name: 'Tea & Beverages', slug: 'tea-beverages' },
-  { name: 'Pickles & Chutney', slug: 'pickles-chutney' },
-  { name: 'Dry Fruits & Nuts', slug: 'dry-fruits-nuts' },
-]
