@@ -36,11 +36,11 @@ export default function CartSidebar() {
   const suggestedProducts=useSuggestions(cartItems,isCartOpen&&cartItems.length>0)
   const pricing=usePricing(cartItems)
   const appliedCoupon=pricing.code&&!pricing.invalid ? {code:pricing.code,discount:pricing.discount} : null
-  const freeShippingThreshold = safeNum(siteConfig?.freeShippingThreshold, 500)
+  const freeShippingThreshold = safeNum(siteConfig?.freeShippingThreshold, 2000)
   const currentSubtotal = pricing.subtotal
   const itemCount = safeNum(totalItems(), 0)
   const shippingProgress = freeShippingThreshold > 0 ? Math.min((currentSubtotal / freeShippingThreshold) * 100, 100) : 100
-  const isFreeShipping = currentSubtotal >= freeShippingThreshold
+  const isFreeShipping = freeShippingThreshold > 0 && currentSubtotal >= freeShippingThreshold
   const estimatedShipping = pricing.delivery
 
   // Calculate total savings from discounts
@@ -197,7 +197,7 @@ export default function CartSidebar() {
           <>
             {/* ── Free Shipping Progress Bar ── */}
             <div className="px-6 py-3 bg-gradient-to-r from-primary/5 to-primary/[0.02] border-b">
-              {isFreeShipping ? (
+              {freeShippingThreshold <= 0 ? <p className="text-sm text-muted-foreground">{t("Delivery is calculated by weight.","ওজন অনুযায়ী ডেলিভারি চার্জ।")}</p> : isFreeShipping ? (
                 <motion.div
                   initial={{ opacity: 0, y: -5 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -480,9 +480,9 @@ export default function CartSidebar() {
                     {formatPrice(estimatedTotal)}
                   </motion.span>
                 </div>
-                {!isFreeShipping && (
+                {freeShippingThreshold > 0 && !isFreeShipping && (
                   <p className="text-xs text-muted-foreground">
-                    {t('Free shipping on orders','ফ্রি ডেলিভারি')} {formatPrice(freeShippingThreshold)}+
+                    {t('Free delivery on orders of','ফ্রি ডেলিভারি')} {formatPrice(freeShippingThreshold)}+
                   </p>
                 )}
               </div>

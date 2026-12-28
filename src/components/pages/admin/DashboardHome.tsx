@@ -118,11 +118,39 @@ const statusColors: Record<string, string> = {
 }
 
 export default function DashboardHome() {
-  const { navigate } = useAppStore()
+  const { navigate, siteConfig } = useAppStore()
+  const dateParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date())
+  const datePart = (name: string) => dateParts.find(p => p.type === name)?.value ?? ""
+  const today = Date.parse(`${datePart("year")}-${datePart("month")}-${datePart("day")}T00:00:00Z`)
+  const expiry = /^\d{4}-\d{2}-\d{2}$/.test(siteConfig?.domainExpiryDate ?? "") ? Date.parse(siteConfig!.domainExpiryDate + "T00:00:00Z") : NaN
+  const renewalDays = siteConfig?.domainReminderDays ?? 15
+  const remainingDays = Number.isFinite(expiry) ? Math.round((expiry - today) / 86400000) : null
   const [stats, setStats] = useState<DashboardStats>(defaultStats)
   const [loading, setLoading] = useState(true)
   const [recentOrders, setRecentOrders] = useState<any[]>([])
   const [lowStockProducts, setLowStockProducts] = useState<any[]>([])
+  const [smsBalance, setSmsBalance] = useState<number | null>(null)
+  const [smsBalanceLoading, setSmsBalanceLoading] = useState(true)
+  const [smsBalanceCheckedAt, setSmsBalanceCheckedAt] = useState<string | null>(null)
+
+  const refreshSmsBalance = React.useCallback(async () => {
+    setSmsBalanceLoading(true)
+    try {
+      const response = await authFetch('/api/admin/sms-balance', { cache: 'no-store' })
+      const body = await response.json()
+      if (!response.ok || !body.success || typeof body.data?.balance !== 'number') throw new Error('Unavailable')
+      setSmsBalance(body.data.balance)
+      setSmsBalanceCheckedAt(body.data.checkedAt)
+    } catch {
+      setSmsBalance(null)
+      setSmsBalanceCheckedAt(null)
+    } finally {
+      setSmsBalanceLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { void refreshSmsBalance() }, [refreshSmsBalance])
+
 
   useEffect(() => {
     async function fetchStats() {
@@ -205,6 +233,34 @@ export default function DashboardHome() {
 
   return (
     <div className="space-y-6">
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-sm font-medium">Cloud SMS BD balance</CardTitle>
+          <Button variant="outline" size="sm" onClick={refreshSmsBalance} disabled={smsBalanceLoading}>
+            {smsBalanceLoading ? 'Checking…' : 'Refresh'}
+          </Button>
+        </CardHeader>
+        <CardContent>
+          <div className="text-2xl font-bold" aria-live="polite">
+            {smsBalanceLoading ? 'Checking…' : smsBalance === null ? 'Unavailable' : smsBalance.toLocaleString('en-BD', { maximumFractionDigits: 2 })}
+          </div>
+          {smsBalanceCheckedAt && <p className="text-xs text-muted-foreground">Checked {new Date(smsBalanceCheckedAt).toLocaleTimeString('en-BD', { timeZone: 'Asia/Dhaka' })}</p>}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="text-sm font-medium">Domain renewal</CardTitle>
+          {remainingDays !== null && <Badge variant={remainingDays <= renewalDays ? 'destructive' : 'secondary'}>{remainingDays < 0 ? 'Expired' : remainingDays + ' days left'}</Badge>}
+        </CardHeader>
+        <CardContent>
+          <p className="font-medium">{siteConfig?.domainName || 'Not configured'}</p>
+          <p className="text-sm text-muted-foreground">{remainingDays === null ? 'Set the registrar expiry date in Site Settings.' : 'Recorded expiry: ' + new Date(expiry).toLocaleDateString('en-GB', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })}</p>
+          <p className={remainingDays !== null && remainingDays <= renewalDays ? 'font-medium text-sm text-destructive' : 'text-xs text-muted-foreground'}>
+            {remainingDays !== null && remainingDays <= renewalDays ? 'Renewal due: verify your registrar account and payment method.' : 'Prepare renewal and payment method ' + renewalDays + ' days before expiry.'}
+          </p>
+          <p className="text-xs text-muted-foreground">Confirm and update this date after each registrar renewal.</p>
+        </CardContent>
+      </Card>
       {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatCard

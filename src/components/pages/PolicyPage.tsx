@@ -39,13 +39,13 @@ const defaultContent: Record<string, { title: string; content: string }> = {
     title: 'Delivery Policy',
     content: `
       <h2>Delivery Areas</h2>
-      <p>We currently deliver across major cities in Bangladesh including Dhaka, Chittagong, Sylhet, Rajshahi, and Khulna.</p>
+      <p>We deliver throughout Bangladesh.</p>
       
       <h2>Delivery Time</h2>
       <p>Standard delivery takes 2-5 business days depending on your location. Dhaka city deliveries are typically completed within 1-2 business days.</p>
       
       <h2>Delivery Charges</h2>
-      <p>Delivery charges are calculated based on your location. Orders above ৳1,500 qualify for free delivery within Dhaka city.</p>
+      <p>Delivery charges are based on the total weight of items, with the same rates nationwide. The current first-kilogram rate, additional-kilogram rate and free-delivery threshold are shown in your cart and checkout.</p>
       
       <h2>Order Tracking</h2>
       <p>Once your order is shipped, you will receive a tracking number via SMS/email. You can track your order status on our website.</p>

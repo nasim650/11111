@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { shippingSettings } from '@/lib/shipping'
+import { shippingSettings, shippingConfigKeys, calculateShipping, shippingWeightKg } from '@/lib/shipping'
 import { db } from '@/lib/db'
 import { getUserFromRequest } from '@/lib/request-user'
 
@@ -68,10 +68,12 @@ export async function GET(request: NextRequest) {
     // site-config keys (the same ones orders POST reads), so admin edits
     // propagate everywhere instead of being masked by hardcoded defaults.
     const configs = await db.siteConfig.findMany({
-      where:{key:{in:['delivery_charge','free_delivery_min','shippingCharge','freeShippingThreshold']}},
+      where:{key:{in:shippingConfigKeys}},
     })
-    const {shippingCharge,freeShippingThreshold}=shippingSettings(Object.fromEntries(configs.map(c=>[c.key,c.value])))
-    const shipping = subtotal >= freeShippingThreshold ? 0 : shippingCharge
+    const settings = shippingSettings(Object.fromEntries(configs.map(c=>[c.key,c.value])))
+    const lines = cartItems.map(item => ({quantity: item.quantity, unit: item.product.unit}))
+    const {freeShippingThreshold} = settings
+    const shipping = calculateShipping(lines, subtotal, settings)
     const discount = 0 // Discount applied via coupon endpoint
     const total = subtotal + shipping - discount
 
@@ -81,6 +83,7 @@ export async function GET(request: NextRequest) {
       discount: Math.round(discount * 100) / 100,
       total: Math.round(total * 100) / 100,
       freeShippingThreshold,
+      weightKg: shippingWeightKg(lines),
       remainingForFreeShipping: Math.max(0, Math.round((freeShippingThreshold - subtotal) * 100) / 100),
     }
 

@@ -3,6 +3,7 @@ import { Minus, Plus, Tag, Truck } from 'lucide-react'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAppStore, type CartItem } from '@/lib/store'
+import { calculateShipping, shippingWeightKg, defaultShippingSettings } from '@/lib/shipping'
 import { useLanguage, submitJSON } from './PurchaseUI'
 
 type Line = Pick<CartItem, 'productName' | 'quantity' | 'price' | 'unit'> & {
@@ -69,7 +70,9 @@ export function usePricing(items: CartItem[], direct = false) {
   const code = direct ? local : shared
   const setCode = direct ? setLocal : setShared
   const subtotal = items.reduce((sum, item) => sum + (item.discountPrice ?? item.price) * item.quantity, 0)
-  const delivery = subtotal >= (site?.freeShippingThreshold ?? 500) ? 0 : (site?.shippingCharge ?? 60)
+  const delivery = calculateShipping(items, subtotal, site)
+  const weightKg = shippingWeightKg(items)
+  const freeShippingThreshold = site?.freeShippingThreshold ?? defaultShippingSettings.freeShippingThreshold
   const check = useQuery({
     queryKey: ['purchase-coupon', code, subtotal],
     queryFn: () => submitJSON('/api/coupons/validate', { code, totalAmount: subtotal }),
@@ -81,6 +84,8 @@ export function usePricing(items: CartItem[], direct = false) {
   return {
     subtotal,
     delivery,
+    weightKg,
+    freeShippingThreshold,
     discount,
     total: subtotal + delivery - discount,
     code,

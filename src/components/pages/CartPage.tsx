@@ -10,7 +10,6 @@ import { useSuggestions } from '../shared/useSuggestions'
 export default function CartPage() {
   const {
     cartItems,
-    siteConfig,
     navigate,
     addToWishlist,
     addToCart,
@@ -24,7 +23,7 @@ export default function CartPage() {
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const price = usePricing(cartItems)
-  const more = Math.max(0, (siteConfig?.freeShippingThreshold ?? 500) - price.subtotal)
+  const more = price.freeShippingThreshold > 0 ? Math.max(0, price.freeShippingThreshold - price.subtotal) : 0
   const suggested = useSuggestions(cartItems, true)
   const shop = () => navigate('products')
   const count = cartItems.reduce((n, i) => n + i.quantity, 0)
@@ -165,6 +164,7 @@ export default function CartPage() {
               <h2>{t('Order summary', 'অর্ডারের হিসাব')}</h2>
               <Coupon price={price} />
               <Totals {...price} />
+              <p className="kk-muted">{t("Total shipping weight: ", "মোট ডেলিভারির ওজন: ")}{num(price.weightKg)} {t("kg", "কেজি")}</p>
               {more > 0 && (
                 <p className="kk-muted">
                   {t(

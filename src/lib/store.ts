@@ -88,6 +88,9 @@ export interface User {
 export interface SiteConfig {
 
   siteName: string
+  domainName: string
+  domainExpiryDate: string
+  domainReminderDays: number
   tagline: string
   description: string
   logo: string
@@ -108,6 +111,7 @@ export interface SiteConfig {
   }
   freeShippingThreshold: number
   shippingCharge: number
+  additionalKgCharge: number
   taxRate: number
   enableCod: boolean
   enableOnlinePayment: boolean
@@ -259,6 +263,9 @@ export interface AppStore {
 
 const defaultSiteConfig: SiteConfig = {
   siteName: 'Khati Khadyo',
+  domainName: '',
+  domainExpiryDate: '',
+  domainReminderDays: 15,
   tagline: 'Authentic Bangladeshi Food Products',
   description: 'Premium authentic Bangladeshi food products delivered fresh to your doorstep.',
   logo: '/all_logo.png',
@@ -272,8 +279,9 @@ const defaultSiteConfig: SiteConfig = {
   email: '',
   address: '',
   socialLinks: {},
-  freeShippingThreshold: 500,
-  shippingCharge: 60,
+  freeShippingThreshold: 2000,
+  shippingCharge: 120,
+  additionalKgCharge: 20,
   taxRate: 0,
   enableCod: true,
   enableOnlinePayment: false,
@@ -285,8 +293,8 @@ const defaultSiteConfig: SiteConfig = {
   announcementEnabled: true,
   announcementText: 'শীতের দেশি পণ্যের সংগ্রহ',
   freeDeliveryEnabled: true,
-  freeDeliveryMinAmount: 500,
-  freeDeliveryMessage: 'Free Delivery on Orders Above ৳500',
+  freeDeliveryMinAmount: 2000,
+  freeDeliveryMessage: 'Free delivery on orders of ৳2,000 or more',
 
   homepagePromoText: '100% Authentic Bangladeshi Products',
 }
@@ -1037,6 +1045,9 @@ export const useAppStore = create<AppStore>()(
 
           const siteConfig: SiteConfig = {
             siteName: configMap.site_name || defaultSiteConfig.siteName,
+            domainName: configMap.domain_name || defaultSiteConfig.domainName,
+            domainExpiryDate: configMap.domain_expiry_date || defaultSiteConfig.domainExpiryDate,
+            domainReminderDays: Math.max(1, Number(configMap.domain_reminder_days) || 15),
             tagline: configMap.tagline || defaultSiteConfig.tagline,
             description: configMap.description || defaultSiteConfig.description,
             logo: configMap.logo || defaultSiteConfig.logo,

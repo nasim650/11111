@@ -38,6 +38,9 @@ import {
 
 interface SiteConfig {
   siteName: string
+  domainName: string
+  domainExpiryDate: string
+  domainReminderDays: number
   tagline: string
   description: string
   logo: string
@@ -58,6 +61,7 @@ interface SiteConfig {
   }
   freeShippingThreshold: number
   shippingCharge: number
+  additionalKgCharge: number
   taxRate: number
   enableCod: boolean
   enableOnlinePayment: boolean
@@ -112,6 +116,9 @@ interface ApiKeyEntry {
 
 const defaultConfig: SiteConfig = {
   siteName: 'Khati Khadyo',
+  domainName: '',
+  domainExpiryDate: '',
+  domainReminderDays: 15,
   tagline: 'Authentic Bangladeshi Food Products',
   description: '',
   logo: '',
@@ -125,8 +132,9 @@ const defaultConfig: SiteConfig = {
   email: '',
   address: '',
   socialLinks: { facebook: '', instagram: '', twitter: '', youtube: '' },
-  freeShippingThreshold: 500,
-  shippingCharge: 60,
+  freeShippingThreshold: 2000,
+  shippingCharge: 120,
+  additionalKgCharge: 20,
   taxRate: 0,
   enableCod: true,
   enableOnlinePayment: false,
@@ -161,8 +169,8 @@ const defaultConfig: SiteConfig = {
   announcementEnabled: true,
   announcementText: 'Selected items at special prices',
   freeDeliveryEnabled: true,
-  freeDeliveryMinAmount: 1500,
-  freeDeliveryMessage: 'Free Delivery on Orders Above ৳1,500',
+  freeDeliveryMinAmount: 2000,
+  freeDeliveryMessage: 'Free delivery on orders of ৳2,000 or more',
 
   homepagePromoText: '100% Authentic Bangladeshi Products',
 }
@@ -177,10 +185,8 @@ export default function AdminSettingsPage() {
   const [saving, setSaving] = useState(false)
   const [activeTab, setActiveTab] = useState('general')
   const [errors, setErrors] = useState<FormErrors>({})
-  const [apiKeys, setApiKeys] = useState<ApiKeyEntry[]>([
-    { id: '1', name: 'Production API Key', key: 'kk_prod_a1b2c3d4e5f6', createdAt: '2024-01-15', lastUsed: '2024-12-01' },
-    { id: '2', name: 'Staging API Key', key: 'kk_stg_x9y8z7w6v5u4', createdAt: '2024-03-20', lastUsed: '2024-11-28' },
-  ])
+  // Do not ship demo credentials or display them as real account keys.
+  const [apiKeys, setApiKeys] = useState<ApiKeyEntry[]>([])
   const [showPassword, setShowPassword] = useState(false)
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -203,6 +209,9 @@ export default function AdminSettingsPage() {
         setConfig({
           ...defaultConfig,
           siteName: mapped.siteName || defaultConfig.siteName,
+          domainName: mapped.domain_name || defaultConfig.domainName,
+          domainExpiryDate: mapped.domain_expiry_date || defaultConfig.domainExpiryDate,
+          domainReminderDays: Math.max(1, Number(mapped.domain_reminder_days) || 15),
           tagline: mapped.tagline || defaultConfig.tagline,
           description: mapped.description || defaultConfig.description,
           logo: mapped.logo || defaultConfig.logo,
@@ -275,7 +284,8 @@ export default function AdminSettingsPage() {
     if (!config.siteName.trim()) newErrors.siteName = 'Site name is required'
     if (!config.email.trim()) newErrors.email = 'Email is required'
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.email)) newErrors.email = 'Invalid email format'
-    if (config.shippingCharge < 0) newErrors.shippingCharge = 'Shipping charge cannot be negative'
+    if (!Number.isFinite(config.shippingCharge) || config.shippingCharge < 0) newErrors.shippingCharge = 'Shipping charge cannot be negative'
+    if (!Number.isFinite(config.additionalKgCharge) || config.additionalKgCharge < 0) newErrors.additionalKgCharge = 'Additional kg charge cannot be negative'
     if (config.freeShippingThreshold < 0) newErrors.freeShippingThreshold = 'Free shipping threshold cannot be negative'
     if (config.taxRate < 0 || config.taxRate > 100) newErrors.taxRate = 'Tax rate must be between 0-100'
     if ((config.sessionTimeout ?? 0) < 5) newErrors.sessionTimeout = 'Session timeout must be at least 5 minutes'
@@ -293,6 +303,9 @@ export default function AdminSettingsPage() {
       // Save each config key as individual upsert
       const entries: Array<{ key: string; value: string; type: string; group: string; label?: string }> = [
         { key: 'siteName', value: config.siteName, type: 'text', group: 'general', label: 'Site Name' },
+        { key: 'domain_name', value: config.domainName, type: 'text', group: 'general', label: 'Registered domain' },
+        { key: 'domain_expiry_date', value: config.domainExpiryDate, type: 'text', group: 'general', label: 'Domain expiry date' },
+        { key: 'domain_reminder_days', value: String(config.domainReminderDays), type: 'number', group: 'general', label: 'Renewal warning days' },
         { key: 'tagline', value: config.tagline, type: 'text', group: 'general', label: 'Tagline' },
         { key: 'description', value: config.description, type: 'text', group: 'general', label: 'Description' },
         { key: 'logo', value: config.logo, type: 'image', group: 'general', label: 'Logo' },
@@ -313,7 +326,8 @@ export default function AdminSettingsPage() {
         { key: 'googleAnalytics', value: config.googleAnalytics || '', type: 'text', group: 'seo', label: 'Google Analytics' },
         { key: 'cod_enabled', value: String(config.enableCod), type: 'boolean', group: 'payment', label: 'COD' },
         { key: 'enableOnlinePayment', value: String(config.enableOnlinePayment), type: 'boolean', group: 'payment', label: 'Online Payment' },
-        { key: 'delivery_charge', value: String(config.shippingCharge), type: 'number', group: 'payment', label: 'Shipping Charge' },
+        { key: 'delivery_charge', value: String(config.shippingCharge), type: 'number', group: 'payment', label: 'First Kg Delivery Charge' },
+        { key: 'delivery_per_additional_kg', value: String(config.additionalKgCharge), type: 'number', group: 'payment', label: 'Additional Kg Delivery Charge' },
         { key: 'free_delivery_min', value: String(config.freeShippingThreshold), type: 'number', group: 'payment', label: 'Free Shipping Threshold' },
         { key: 'minOrderAmount', value: String(config.minOrderAmount), type: 'number', group: 'payment', label: 'Min Order Amount' },
         { key: 'returnWindowDays', value: String(config.returnWindowDays), type: 'number', group: 'payment', label: 'Return Window' },
@@ -519,6 +533,11 @@ export default function AdminSettingsPage() {
                   <Input value={config.tagline} onChange={(e) => updateConfig({ tagline: e.target.value })} />
                 </div>
               </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-2"><Label>Registered domain</Label><Input value={config.domainName} onChange={(e) => updateConfig({ domainName: e.target.value })} /></div>
+                <div className="space-y-2"><Label>Domain expiry date</Label><Input type="date" value={config.domainExpiryDate} onChange={(e) => updateConfig({ domainExpiryDate: e.target.value })} /></div>
+                <div className="space-y-2"><Label>Renewal warning (days)</Label><Input type="number" min={1} value={config.domainReminderDays} onChange={(e) => updateConfig({ domainReminderDays: Math.max(1, Number(e.target.value)) })} /></div>
+              </div>
               <div className="space-y-2">
                 <Label>Description</Label>
                 <Textarea value={config.description} onChange={(e) => updateConfig({ description: e.target.value })} rows={3} />
@@ -723,12 +742,17 @@ export default function AdminSettingsPage() {
               <Separator />
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label>Delivery Charge (৳)</Label>
+                  <Label>First kg delivery charge (৳)</Label>
                   <Input type="number" value={config.shippingCharge} onChange={(e) => updateConfig({ shippingCharge: Number(e.target.value) })} className={errors.shippingCharge ? 'border-destructive' : ''} />
                   {errors.shippingCharge && <p className="text-xs text-destructive flex items-center gap-1"><AlertCircle className="size-3" />{errors.shippingCharge}</p>}
                 </div>
                 <div className="space-y-2">
-                  <Label>Free Shipping Above (৳)</Label>
+                  <Label>Each additional kg (৳)</Label>
+                  <Input type="number" min={0} value={config.additionalKgCharge} onChange={(e) => updateConfig({ additionalKgCharge: Number(e.target.value) })} className={errors.additionalKgCharge ? 'border-destructive' : ''} />
+                  {errors.additionalKgCharge && <p className="text-xs text-destructive">{errors.additionalKgCharge}</p>}
+                </div>
+                <div className="space-y-2">
+                  <Label>Free delivery at or above (৳; 0 disables)</Label>
                   <Input type="number" value={config.freeShippingThreshold} onChange={(e) => updateConfig({ freeShippingThreshold: Number(e.target.value) })} className={errors.freeShippingThreshold ? 'border-destructive' : ''} />
                   {errors.freeShippingThreshold && <p className="text-xs text-destructive flex items-center gap-1"><AlertCircle className="size-3" />{errors.freeShippingThreshold}</p>}
                 </div>

@@ -61,6 +61,7 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbS
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableRow, TableCell } from '@/components/ui/table'
 import { Checkbox } from '@/components/ui/checkbox'
+import { calculateShipping, defaultShippingSettings } from '@/lib/shipping'
 import { useAppStore, type CartItem, type WishlistItem } from '@/lib/store'
 import { extractItems } from '@/lib/api'
 import ProductCard from '@/components/shared/ProductCard'
@@ -583,11 +584,13 @@ export default function ProductDetailPage() {
   const avgRating = reviews.length > 0
     ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
     : 0
-  const freeShippingThreshold = siteConfig?.freeShippingThreshold ?? 500
-  const shippingCharge = siteConfig?.shippingCharge ?? 60
+  const freeShippingThreshold = siteConfig?.freeShippingThreshold ?? defaultShippingSettings.freeShippingThreshold
+  const shippingCharge = siteConfig?.shippingCharge ?? defaultShippingSettings.shippingCharge
+  const additionalKgCharge = siteConfig?.additionalKgCharge ?? defaultShippingSettings.additionalKgCharge
   const cartTotal = effectivePrice * quantity
-  const freeShippingProgress = Math.min(100, (cartTotal / freeShippingThreshold) * 100)
-  const isFreeShipping = cartTotal >= freeShippingThreshold
+  const deliveryEstimate = calculateShipping([{ quantity, unit: product.unit }], cartTotal, siteConfig)
+  const freeShippingProgress = freeShippingThreshold > 0 ? Math.min(100, (cartTotal / freeShippingThreshold) * 100) : 0
+  const isFreeShipping = freeShippingThreshold > 0 && cartTotal >= freeShippingThreshold
 
   // ── Frequently Bought Together selection ──
   // Current product is always selected and cannot be toggled off.
@@ -1454,7 +1457,7 @@ export default function ProductDetailPage() {
                       <div className="flex items-center gap-2">
                         <Truck className="h-4 w-4 text-emerald-600" />
                         <span className="text-sm font-medium">
-                          {isFreeShipping ? '🎉 Free Shipping!' : `Add ৳${(freeShippingThreshold - cartTotal).toLocaleString()} more for free shipping`}
+                          {isFreeShipping ? '🎉 Free Shipping!' : `Estimated delivery: ৳${deliveryEstimate.toLocaleString()}`}
                         </span>
                       </div>
                       <span className="text-xs text-muted-foreground">৳{freeShippingThreshold.toLocaleString()}</span>
@@ -1465,7 +1468,7 @@ export default function ProductDetailPage() {
                     />
                     {!isFreeShipping && (
                       <p className="text-xs text-muted-foreground">
-                        Shipping: ৳{shippingCharge} • Free on orders ৳{freeShippingThreshold.toLocaleString()}+
+                        First kg: ৳{shippingCharge} • Each additional kg: ৳{additionalKgCharge}{freeShippingThreshold > 0 && ` • Free on orders ৳${freeShippingThreshold.toLocaleString()}+`}
                       </p>
                     )}
                   </div>
@@ -1478,7 +1481,7 @@ export default function ProductDetailPage() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
                   { icon: ShieldCheck, label: '100% Authentic', subtitle: 'Genuine Products', color: 'emerald' },
-                  { icon: Truck, label: `Free Delivery`, subtitle: `Over ৳${freeShippingThreshold.toLocaleString()}`, color: 'amber' },
+                  { icon: Truck, label: 'Nationwide Delivery', subtitle: freeShippingThreshold > 0 ? `Free at ৳${freeShippingThreshold.toLocaleString()}+` : `From ৳${shippingCharge}`, color: 'amber' },
                   { icon: RefreshCw, label: 'Easy Returns', subtitle: `${siteConfig?.returnWindowDays || 7}-Day Policy`, color: 'emerald' },
                   { icon: Lock, label: 'Secure Payment', subtitle: 'SSL Encrypted', color: 'amber' },
                 ].map(({ icon: Icon, label, subtitle, color }, idx) => (
@@ -1514,8 +1517,8 @@ export default function ProductDetailPage() {
                         <Truck className="h-5 w-5 text-emerald-600" />
                       </div>
                       <div>
-                        <p className="text-sm font-semibold">Free Shipping</p>
-                        <p className="text-xs text-muted-foreground">Orders over ৳{freeShippingThreshold.toLocaleString()}</p>
+                        <p className="text-sm font-semibold">Nationwide Delivery</p>
+                        <p className="text-xs text-muted-foreground">First kg ৳{shippingCharge}; extra kg ৳{additionalKgCharge}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-3 p-4 hover:bg-muted/30 transition-colors">
@@ -1970,8 +1973,8 @@ export default function ProductDetailPage() {
                         {product.deliveryNote || 'We deliver across Bangladesh. Standard delivery takes 2-5 business days depending on your location.'}
                       </p>
                       <div className="mt-2 space-y-1">
-                        <p className="text-sm"><span className="text-muted-foreground">Shipping charge:</span> <span className="font-medium">৳{shippingCharge}</span></p>
-                        <p className="text-sm"><span className="text-muted-foreground">Free shipping on orders over:</span> <span className="font-medium text-emerald-600">৳{freeShippingThreshold.toLocaleString()}</span></p>
+                        <p className="text-sm"><span className="text-muted-foreground">First kg:</span> <span className="font-medium">৳{shippingCharge}</span> · Each additional kg: ৳{additionalKgCharge}</p>
+                        {freeShippingThreshold > 0 && <p className="text-sm"><span className="text-muted-foreground">Free delivery at or above:</span> <span className="font-medium text-emerald-600">৳{freeShippingThreshold.toLocaleString()}</span></p>}
                       </div>
                     </div>
                   </div>

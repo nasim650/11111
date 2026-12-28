@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { receiptSecret, receiptFields, orderResponse, publicOrder } from '@/lib/guest-order'
 import { orderAddress } from '@/lib/checkout-address'
-import { shippingSettings } from '@/lib/shipping'
+import { shippingSettings, calculateShipping } from '@/lib/shipping'
 import { db } from '@/lib/db'
 import { getUserRoleFromRequest, getUserIdFromRequest, getUserFromRequest } from '@/lib/request-user'
 import { isAdmin, getPaginationParams, paginatedResponse, generateOrderNumber } from '@/lib/utils'
@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
       userId, guestName, guestPhone, guestEmail, guestAddress,
       items,
       paymentMethod, orderNote, couponCode,
-      addressId, shippingMethod,
+      addressId,
       loyaltyPoints: loyaltyPointsToRedeem,
     } = validated.data
 
@@ -207,25 +207,12 @@ export async function POST(request: NextRequest) {
     }
 
     // Canonical site-config keys (same ones the cart endpoints read) with
-    // defaults matching the seeded values: free delivery over ৳500, ৳60 charge.
+    // defaults matching the nationwide weight-based tariff and free-delivery threshold.
     if ((paymentMethod === 'cod' && (shippingConfig.cod_enabled ?? shippingConfig.enableCod) === 'false') ||
         (paymentMethod === 'online' && shippingConfig.enableOnlinePayment !== 'true')) {
       return NextResponse.json({success:false,error:'Payment method unavailable'}, {status:400})
     }
-    const {freeShippingThreshold,shippingCharge:standardDeliveryCharge} = shippingSettings(shippingConfig)
-    const expressDeliveryCharge = Number(shippingConfig.express_delivery_charge) || 120
-
-    let deliveryCharge = standardDeliveryCharge
-    if (subtotal >= freeShippingThreshold) {
-      deliveryCharge = 0
-    }
-    // If express delivery selected
-    if (shippingMethod === 'express') {
-      deliveryCharge = expressDeliveryCharge
-      if (subtotal >= freeShippingThreshold) {
-        deliveryCharge = expressDeliveryCharge - standardDeliveryCharge // only pay difference
-      }
-    }
+    const deliveryCharge = calculateShipping(verifiedItems, subtotal, shippingSettings(shippingConfig))
 
     // ─── Calculate discount server-side from coupon ──────────────────────
     let discountAmount = 0

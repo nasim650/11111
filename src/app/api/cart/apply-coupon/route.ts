@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { shippingSettings, shippingConfigKeys, calculateShipping } from '@/lib/shipping'
 import { cleanText, normalizeCouponCode } from '@/lib/validation'
 
 export async function POST(request: NextRequest) {
@@ -70,7 +71,7 @@ export async function POST(request: NextRequest) {
       where,
       include: {
         product: {
-          select: { price: true, discountPrice: true },
+          select: { price: true, discountPrice: true, unit: true },
         },
       },
     })
@@ -114,11 +115,9 @@ export async function POST(request: NextRequest) {
     discountAmount = Math.round(discountAmount * 100) / 100
 
     // Get shipping cost from the canonical site-config keys
-    const shippingConfig = await db.siteConfig.findUnique({ where: { key: 'free_delivery_min' } })
-    const freeShippingThreshold = shippingConfig ? parseFloat(shippingConfig.value) : 500
-    const shippingConfigCost = await db.siteConfig.findUnique({ where: { key: 'delivery_charge' } })
-    const shippingCharge = shippingConfigCost ? parseFloat(shippingConfigCost.value) : 60
-    const shipping = subtotal >= freeShippingThreshold ? 0 : shippingCharge
+    const configs = await db.siteConfig.findMany({ where: { key: { in: shippingConfigKeys } } })
+    const settings = shippingSettings(Object.fromEntries(configs.map(c => [c.key, c.value])))
+    const shipping = calculateShipping(cartItems.map(item => ({ quantity: item.quantity, unit: item.product.unit })), subtotal, settings)
 
     const total = Math.round((subtotal + shipping - discountAmount) * 100) / 100
 
