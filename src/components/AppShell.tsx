@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, lazy, Suspense } from 'react'
+import { useEffect, useLayoutEffect, useState, lazy, Suspense } from 'react'
 import { useAppStore, type PageName } from '@/lib/store'
 import { toast } from 'sonner'
 
@@ -120,7 +120,22 @@ function CustomerPageRenderer({ initialData }: { initialData?: HomeInitialData }
   }
 }
 
-export default function AppShell({ initialData }: { initialData?: HomeInitialData }) {
+export default function AppShell({ initialData, initialProduct }: { initialData?: HomeInitialData; initialProduct?: { id: string; slug: string } }) {
+  const [routeReady, setRouteReady] = useState(!initialProduct)
+  useLayoutEffect(() => {
+    if (initialProduct) {
+      useAppStore.setState({ currentPage: 'product-detail', pageParams: initialProduct })
+      setRouteReady(true)
+      return
+    }
+    const previous = window.history.state?.kkCatalogNavigation
+    if (previous && previous.page !== 'product-detail') {
+      useAppStore.setState({ currentPage: previous.page, pageParams: previous.params ?? {} })
+    } else if (useAppStore.getState().currentPage === 'product-detail') {
+      useAppStore.setState({ currentPage: 'home', pageParams: {} })
+    }
+  }, [initialProduct])
+
   const currentPage = useAppStore((s) => s.currentPage)
   const user = useAppStore((s) => s.user)
   const isAuthenticated = useAppStore((s) => s.isAuthenticated)
@@ -158,10 +173,12 @@ export default function AppShell({ initialData }: { initialData?: HomeInitialDat
   }, [clearCart, navigate])
 
   useEffect(() => {
-    if (adminPages.has(currentPage) && (user?.role !== 'admin' || !isAuthenticated)) {
+    if (routeReady && !initialProduct && adminPages.has(currentPage) && (user?.role !== 'admin' || !isAuthenticated)) {
       navigate('login')
     }
-  }, [isAuthenticated, currentPage, navigate, user])
+  }, [isAuthenticated, currentPage, navigate, user, routeReady, initialProduct])
+
+  if (!routeReady) return <PageLoader />
 
   if (['cart','checkout','login','register','forgot-password','order-confirmation','order-tracking'].includes(currentPage)) {
     return <Suspense fallback={<PageLoader/>}><CustomerPageRenderer initialData={initialData}/></Suspense>

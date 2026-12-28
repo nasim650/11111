@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getUserRoleFromRequest, getUserIdFromRequest } from '@/lib/request-user'
-import { isAdmin, slugify, getPaginationParams, paginatedResponse } from '@/lib/utils'
+import { isAdmin, getPaginationParams, paginatedResponse } from '@/lib/utils'
+import { productSlug as makeProductSlug } from '@/lib/product-url'
 import { createAuditLog } from '@/lib/audit'
 import { getCachedData, invalidateCacheByPrefix } from '@/lib/cache'
 
@@ -337,7 +338,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 })
     }
 
-    const productSlug = slug || slugify(name)
+    const productSlug = makeProductSlug(typeof slug === 'string' && slug.trim() ? slug : String(name)) || 'product-' + crypto.randomUUID()
     const existingProduct = await db.product.findUnique({ where: { slug: productSlug } })
     if (existingProduct) {
       return NextResponse.json({ success: false, error: 'Product with this slug already exists' }, { status: 400 })

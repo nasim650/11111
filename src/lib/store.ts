@@ -1,4 +1,5 @@
 import { shippingSettings } from './shipping'
+import { productUrl } from './product-url'
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { extractItems } from '@/lib/api'
@@ -319,8 +320,33 @@ export const useAppStore = create<AppStore>()(
       pageParams: {},
 
       navigate: (page, params = {}) => {
+        if (typeof window !== 'undefined' && page === 'product-detail') {
+          const target = productUrl(params)
+          if (target === '/') return
+          if (window.location.pathname === target) return
+          // Keep the preceding catalog page for browser Back.
+          if (window.location.pathname === '/') {
+            window.history.replaceState({
+              ...window.history.state,
+              kkCatalogNavigation: ['home', 'products', 'wishlist'].includes(get().currentPage) ? { page: get().currentPage, params: get().pageParams } : undefined,
+            }, '')
+          }
+          window.location.assign(target)
+          return
+        }
         set({ currentPage: page, pageParams: params })
         if (typeof window !== 'undefined') {
+          if (window.location.pathname.startsWith('/products/')) {
+            // The existing SPA still owns all non-product screens.
+            window.location.assign('/')
+            return
+          }
+          if (window.location.pathname === '/') {
+            window.history.replaceState({
+              ...window.history.state,
+              kkCatalogNavigation: ['home', 'products', 'wishlist'].includes(page) ? { page, params } : undefined,
+            }, '')
+          }
           window.scrollTo({ top: 0, behavior: 'smooth' })
         }
       },

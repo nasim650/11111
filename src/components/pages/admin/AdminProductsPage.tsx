@@ -1,6 +1,7 @@
 'use client'
 
 import { useInitialRequest } from '@/hooks/use-initial-request'
+import { productSlug } from '@/lib/product-url'
 
 import React, { useState, useCallback } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -189,12 +190,7 @@ export default function AdminProductsPage() {
   useInitialRequest(fetchProducts)
 
   function generateSlug(name: string): string {
-    return name
-      .toLowerCase()
-      .replace(/[^a-z0-9\s-]/g, '')
-      .replace(/\s+/g, '-')
-      .replace(/-+/g, '-')
-      .trim()
+    return productSlug(name)
   }
 
   function openCreate() {

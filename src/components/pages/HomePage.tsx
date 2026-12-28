@@ -1,5 +1,6 @@
 'use client'
 
+import { slugFromProductPath } from '@/lib/product-url'
 import { useEffect, useState, useRef, useMemo } from 'react'
 import Image from 'next/image'
 import {
@@ -269,7 +270,9 @@ function HeroBannerCarousel({ banners, navigate }: {
                           const banner = activeBanner
                           if (banner.ctaLink) {
                             if (banner.ctaLink.startsWith('/')) {
-                              navigate('products')
+                              const slug = slugFromProductPath(banner.ctaLink)
+                              if (slug) navigate('product-detail', { slug })
+                              else navigate('products')
                             } else {
                               window.open(banner.ctaLink, '_blank')
                             }
@@ -308,7 +311,9 @@ function HeroBannerCarousel({ banners, navigate }: {
                       const banner = activeBanner
                       if (banner.ctaLink) {
                         if (banner.ctaLink.startsWith('/')) {
-                          navigate('products')
+                          const slug = slugFromProductPath(banner.ctaLink)
+                          if (slug) navigate('product-detail', { slug })
+                          else navigate('products')
                         } else {
                           window.open(banner.ctaLink, '_blank')
                         }
@@ -720,7 +725,7 @@ function DealOfTheDaySection({ product, navigate }: {
                   <Button
                     variant="ghost"
                     size="lg"
-                    onClick={() => navigate('product-detail', { id: product.id })}
+                    onClick={() => navigate('product-detail', { id: product.id, slug: product.slug })}
                     className="h-12 rounded-xl border border-amber-200 text-amber-800 hover:bg-amber-50 hover:text-amber-900 font-semibold gap-2"
                   >
                     View Details
@@ -828,7 +833,7 @@ function BestSellersSection({ products, navigate }: {
                 key={p.id}
                 whileHover={{ y: -3 }}
                 className="relative bg-white dark:bg-card rounded-2xl p-4 shadow-sm border border-stone-200/80 dark:border-border/60 flex flex-col sm:flex-row items-center gap-4 transition-all hover:shadow-md cursor-pointer group"
-                onClick={() => navigate('product-detail', { id: p.id })}
+                onClick={() => navigate('product-detail', { id: p.id, slug: p.slug })}
               >
                 {/* Top-Right Badge: Best Selling */}
                 <div className="absolute top-3 right-3 z-10">

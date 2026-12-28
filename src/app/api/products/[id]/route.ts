@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getCachedData, invalidateCacheByPrefix } from '@/lib/cache'
 import { getUserRoleFromRequest } from '@/lib/request-user'
-import { isAdmin, slugify } from '@/lib/utils'
+import { isAdmin } from '@/lib/utils'
+import { productSlug } from '@/lib/product-url'
 import { deleteManagedMedia } from '@/lib/media'
 
 export async function GET(
@@ -149,7 +150,13 @@ export async function PUT(
         data[field] = body[field]
       }
     }
-    if (body.name !== undefined) data.slug = body.slug || slugify(body.name)
+    // Renaming a product must not invalidate existing campaign links.
+    // Only an explicit slug edit changes its address.
+    if (typeof body.slug === 'string' && body.slug.trim()) {
+      const nextSlug = productSlug(body.slug)
+      if (!nextSlug) return NextResponse.json({ success: false, error: 'Invalid product slug' }, { status: 400 })
+      data.slug = nextSlug
+    }
     if (body.price !== undefined) data.price = parseFloat(String(body.price))
     if (body.discountPrice !== undefined) data.discountPrice = body.discountPrice ? parseFloat(String(body.discountPrice)) : null
     if (body.stock !== undefined) data.stock = parseInt(String(body.stock))

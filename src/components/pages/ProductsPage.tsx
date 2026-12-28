@@ -1335,7 +1335,7 @@ function ListProductCard({ product }: { product: Product }) {
   return (
     <Card
       className="group cursor-pointer overflow-hidden border-border/50 transition-all duration-300 hover:shadow-lg rounded-xl"
-      onClick={() => navigate('product-detail', { id: product.id })}
+      onClick={() => navigate('product-detail', { id: product.id, slug: product.slug })}
     >
       <div className="flex gap-4 p-4">
         {/* Image */}

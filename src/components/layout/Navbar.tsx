@@ -1,5 +1,6 @@
 'use client'
 
+import { slugFromProductPath } from '@/lib/product-url'
 import { useLanguage, LanguageButton } from '@/components/shared/PurchaseUI'
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
@@ -154,9 +155,8 @@ function mapUrlToPage(url: string): { page: PageName; params?: Record<string, un
     compare: 'products',
   }
 
-  if (clean.startsWith('product/')) {
-    return { page: 'product-detail', params: { slug: clean.split('/')[1] } }
-  }
+  const productSlug = slugFromProductPath(clean)
+  if (productSlug) return { page: 'product-detail', params: { slug: productSlug } }
   if (clean.startsWith('category/')) {
     return { page: 'products', params: { category: clean.split('/')[1] } }
   }

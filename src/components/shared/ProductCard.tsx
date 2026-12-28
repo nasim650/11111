@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { useAppStore, type CartItem, type WishlistItem } from '@/lib/store'
 import { formatPrice, safeNum } from '@/lib/utils'
+import { productUrl } from '@/lib/product-url'
 import { toast } from 'sonner'
 
 interface Product {
@@ -155,7 +156,7 @@ export default function ProductCard({ product }: ProductCardProps) {
   return (
     <Card
       className="group/card cursor-pointer overflow-hidden border border-stone-200/60 rounded-2xl bg-white shadow-sm transition-all duration-300 hover:shadow-xl hover:border-amber-600/30 flex flex-col h-full relative"
-      onClick={() => navigate('product-detail', { id: product.id })}
+      onClick={() => navigate('product-detail', { id: product.id, slug: product.slug })}
     >
       {/* ── 1. HERO BOX (Image Only) ── */}
       <div className="relative aspect-[4/3] w-full bg-stone-50 flex items-center justify-center shrink-0 overflow-hidden rounded-t-2xl">
@@ -262,7 +263,12 @@ export default function ProductCard({ product }: ProductCardProps) {
                   : {}
               }
             >
-              {product.name}
+              <a href={productUrl(product)} onClick={(event) => {
+                event.stopPropagation()
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+                event.preventDefault()
+                navigate('product-detail', { id: product.id, slug: product.slug })
+              }}>{product.name}</a>
             </motion.span>
           </div>
         </div>

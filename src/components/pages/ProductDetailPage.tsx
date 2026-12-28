@@ -65,6 +65,7 @@ import { calculateShipping, defaultShippingSettings } from '@/lib/shipping'
 import { useAppStore, type CartItem, type WishlistItem } from '@/lib/store'
 import { extractItems } from '@/lib/api'
 import ProductCard from '@/components/shared/ProductCard'
+import { productUrl } from '@/lib/product-url'
 import { toast } from 'sonner'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -753,8 +754,9 @@ export default function ProductDetailPage() {
     }
   }
 
-  const handleShare = (platform: string) => {
-    const url = typeof window !== 'undefined' ? window.location.href : ''
+  const handleShare = async (platform: string) => {
+    if (!product) return
+    const url = new URL(productUrl(product), window.location.origin).href
     const text = `Check out ${product.name} on Khati Khadyo!`
 
     if (platform === 'whatsapp') {
@@ -762,10 +764,14 @@ export default function ProductDetailPage() {
     } else if (platform === 'facebook') {
       window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`)
     } else if (platform === 'copy') {
-      navigator.clipboard.writeText(url)
-      setCopied(true)
-      toast.success('Link copied to clipboard!')
-      setTimeout(() => setCopied(false), 2000)
+      try {
+        await navigator.clipboard.writeText(url)
+        setCopied(true)
+        toast.success('Link copied to clipboard!')
+        setTimeout(() => setCopied(false), 2000)
+      } catch {
+        toast.error('Unable to copy link. Copy the address from your browser.')
+      }
     }
   }
 

@@ -131,7 +131,7 @@ function QuickView() {
   const handleViewDetails = () => {
     if (!product) return
     closeQuickView()
-    navigate('product-detail', { id: product.id })
+    navigate('product-detail', { id: product.id, slug: product.slug })
   }
 
   const imageUrl = images[currentImageIndex]?.url || product?.images?.[0]?.url || '/placeholder.png'
