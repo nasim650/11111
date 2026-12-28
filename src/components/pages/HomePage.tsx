@@ -1436,7 +1436,7 @@ export default function HomePage({ initialData }: { initialData?: HomeInitialDat
       try {
         const [bannersRes, catsRes, prodsRes] = await Promise.all([
           fetch('/api/banners'),
-          fetch('/api/categories'),
+          fetch('/api/categories?showInHome=true'),
           fetch('/api/products?limit=50'),
         ])
 

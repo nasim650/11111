@@ -12,8 +12,14 @@ export async function GET(
   try {
     const { id } = await params
     const banner = await db.banner.findUnique({ where: { id } })
+    const now = new Date()
+    const adminView = isAdmin(await getUserRoleFromRequest(request))
 
-    if (!banner) {
+    if (!banner || (!adminView && (
+      !banner.isActive ||
+      (banner.startDate && banner.startDate > now) ||
+      (banner.endDate && banner.endDate < now)
+    ))) {
       return NextResponse.json(
         { success: false, error: 'Banner not found' },
         { status: 404 }

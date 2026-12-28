@@ -94,7 +94,7 @@ export default function AdminBannersPage() {
 
   const fetchBanners = useCallback(async () => {
     try {
-      const res = await fetch('/api/banners?admin=true&limit=100')
+      const res = await authFetch('/api/banners?admin=true&limit=100')
       if (res.ok) {
         const data = await res.json()
         setBanners(extractItems(data))

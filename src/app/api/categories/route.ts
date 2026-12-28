@@ -10,16 +10,20 @@ export async function GET(request: NextRequest) {
     const { page, limit, skip } = getPaginationParams(url)
     const isActive = url.searchParams.get('isActive')
     const showInMenu = url.searchParams.get('showInMenu')
+    const showInHome = url.searchParams.get('showInHome')
     const search = url.searchParams.get('search')
-
-    // Build cache key from query params
-    const cacheKey = `categories:${isActive || ''}:${showInMenu || ''}:${search || ''}:${page}:${limit}`
-    
+    const adminView = url.searchParams.get('admin') === 'true' &&
+      isAdmin(await getUserRoleFromRequest(request))
 
     const where: Record<string, unknown> = {}
-    if (isActive !== null) where.isActive = isActive === 'true'
+    // Public requests must never expose draft categories, including those
+    // explicitly requesting isActive=false. Admin cache entries are isolated.
+    if (!adminView) where.isActive = true
+    else if (isActive !== null) where.isActive = isActive === 'true'
     if (showInMenu !== null) where.showInMenu = showInMenu === 'true'
+    if (showInHome !== null) where.showInHome = showInHome === 'true'
     if (search) where.name = { contains: search }
+    const cacheKey = `categories:v2:${adminView ? 'admin' : 'public'}:${JSON.stringify(where)}:${page}:${limit}`
 
     const [categories, total] = await getCachedData(
       { key: cacheKey, tags: ['categories'], revalidate: 600 },
@@ -27,7 +31,7 @@ export async function GET(request: NextRequest) {
         return Promise.all([
           db.category.findMany({
             where,
-            include: { subcategories: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } } },
+            include: { subcategories: { where: adminView ? undefined : { isActive: true }, orderBy: { sortOrder: 'asc' } } },
             orderBy: { sortOrder: 'asc' },
             skip,
             take: limit,

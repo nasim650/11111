@@ -106,7 +106,7 @@ export default function AdminCategoriesPage() {
 
   const fetchCategories = useCallback(async () => {
     try {
-      const res = await fetch('/api/categories')
+      const res = await authFetch('/api/categories?admin=true&limit=100')
       if (res.ok) {
         const data = await res.json()
         setCategories(extractItems(data))

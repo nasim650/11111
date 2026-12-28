@@ -157,10 +157,10 @@ export default function AdminProductsPage() {
     try {
       const params = new URLSearchParams()
       if (search) params.set('search', search)
-      if (statusFilter !== 'all') params.set('status', statusFilter)
+      params.set('status', statusFilter)
       if (categoryFilter !== 'all') params.set('categoryId', categoryFilter)
       params.set('limit', '50')
-      const res = await fetch(`/api/products?${params.toString()}`)
+      const res = await authFetch(`/api/products?${params.toString()}`)
       if (res.ok) {
         const data = await res.json()
         setProducts(extractItems(data))
@@ -174,7 +174,7 @@ export default function AdminProductsPage() {
 
   const fetchCategories = useCallback(async () => {
     try {
-      const res = await fetch('/api/categories')
+      const res = await authFetch('/api/categories?admin=true&limit=100')
       if (res.ok) {
         const data = await res.json()
         setCategories(extractItems(data))

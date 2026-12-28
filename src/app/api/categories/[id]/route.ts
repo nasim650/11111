@@ -11,12 +11,13 @@ export async function GET(
 ) {
   try {
     const { id } = await params
+    const adminView = isAdmin(await getUserRoleFromRequest(request))
     const category = await db.category.findUnique({
       where: { id },
-      include: { subcategories: { orderBy: { sortOrder: 'asc' } } },
+      include: { subcategories: { where: adminView ? undefined : { isActive: true }, orderBy: { sortOrder: 'asc' } } },
     })
 
-    if (!category) {
+    if (!category || (!adminView && !category.isActive)) {
       return NextResponse.json(
         { success: false, error: 'Category not found' },
         { status: 404 }

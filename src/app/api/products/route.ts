@@ -49,7 +49,7 @@ async function fetchProductsData(url: URL, isAdminUser: boolean) {
   // to active products so unpublished inventory never leaks publicly.
   // (Role must be read OUTSIDE unstable_cache — see fetchProductsData note.)
   if (status && isAdminUser) {
-    where.status = status
+    if (status !== 'all') where.status = status
   } else {
     where.status = 'active'
   }

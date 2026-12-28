@@ -10,8 +10,8 @@ export async function GET(request: NextRequest) {
     const { page, limit, skip } = getPaginationParams(url)
     const location = url.searchParams.get('location')
     const isActiveParam = url.searchParams.get('isActive')
-    const role = await getUserRoleFromRequest(request)
-    const adminView = isAdmin(role) && url.searchParams.get('admin') === 'true'
+    const adminView = url.searchParams.get('admin') === 'true' &&
+      isAdmin(await getUserRoleFromRequest(request))
 
     const where: Record<string, unknown> = {}
     if (location) where.location = location
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
       if (isActiveParam !== null) where.isActive = isActiveParam === 'true'
     } else {
       // Public: only active banners within their date range
-      where.isActive = isActiveParam === null ? true : isActiveParam === 'true'
+      where.isActive = true
       const now = new Date()
       where.OR = [
         { startDate: null, endDate: null },

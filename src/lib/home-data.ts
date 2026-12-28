@@ -7,7 +7,7 @@ import { getCachedData } from '@/lib/cache'
 //
 // Shapes mirror the public API responses HomePage used to fetch:
 //   GET /api/banners            (default page/limit, active + date window)
-//   GET /api/categories         (default page/limit, active subcategories)
+//   GET /api/categories?showInHome=true (active homepage categories)
 //   GET /api/products?limit=50  (active products, newest first)
 
 export interface Banner {
@@ -82,10 +82,10 @@ export async function getHomeInitialData(): Promise<HomeInitialData> {
       })
     ),
 
-    getCachedData({ key: 'categories:home', tags: ['categories'], revalidate: 600 }, () =>
-      // Categories with active subcategories, default limit 10 (mirrors
-      // GET /api/categories called without params).
+    getCachedData({ key: 'categories:home:active', tags: ['categories'], revalidate: 600 }, () =>
+      // Only published categories explicitly selected for the homepage.
       db.category.findMany({
+        where: { isActive: true, showInHome: true },
         include: {
           subcategories: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } },
         },
