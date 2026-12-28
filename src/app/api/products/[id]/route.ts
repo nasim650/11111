@@ -20,7 +20,7 @@ export async function GET(
             { key: `product:${id}`, tags: ['products'], revalidate: 600 },
             async () => db.product.findUnique({
               where: { id },
-              include: { images: { orderBy: { sortOrder: 'asc' } }, category: true, subcategory: true, reviews: { where: { isApproved: true }, include: { user: { select: { name: true, avatar: true } } }, orderBy: { createdAt: 'desc' }, take: 5 } },
+              include: { images: { orderBy: { sortOrder: 'asc' } }, category: true, subcategory: true, reviews: { where: { isApproved: true, isActive: true }, include: { user: { select: { name: true, avatar: true } } }, orderBy: { createdAt: 'desc' }, take: 5 } },
             })
           )
 

@@ -47,9 +47,10 @@ interface DashboardStats {
   recentOrders: Array<{
     id: string
     orderNumber: string
-    customerName: string
-    total: number
-    status: string
+    guestName?: string | null
+    user?: { name?: string | null } | null
+    totalAmount: number
+    orderStatus: string
     paymentStatus: string
     createdAt: string
   }>
@@ -58,6 +59,7 @@ interface DashboardStats {
     name: string
     stock: number
     price: number
+    images?: Array<{ url: string }>
   }>
   orderStatusBreakdown?: Array<{ status: string; count: number }>
   revenueChart?: Array<{ month: string; revenue: number }>
@@ -127,8 +129,9 @@ export default function DashboardHome() {
   const remainingDays = Number.isFinite(expiry) ? Math.round((expiry - today) / 86400000) : null
   const [stats, setStats] = useState<DashboardStats>(defaultStats)
   const [loading, setLoading] = useState(true)
-  const [recentOrders, setRecentOrders] = useState<any[]>([])
-  const [lowStockProducts, setLowStockProducts] = useState<any[]>([])
+  const [statsError, setStatsError] = useState(false)
+  const recentOrders = stats.recentOrders ?? []
+  const lowStockProducts = Array.isArray(stats.lowStockProducts) ? stats.lowStockProducts : []
   const [smsBalance, setSmsBalance] = useState<number | null>(null)
   const [smsBalanceLoading, setSmsBalanceLoading] = useState(true)
   const [smsBalanceCheckedAt, setSmsBalanceCheckedAt] = useState<string | null>(null)
@@ -152,38 +155,21 @@ export default function DashboardHome() {
   useEffect(() => { void refreshSmsBalance() }, [refreshSmsBalance])
 
 
-  useEffect(() => {
-    async function fetchStats() {
-      try {
-        const res = await fetch('/api/admin/dashboard')
-        if (res.ok) {
-          const data = await res.json()
-          setStats(data.data || data)
-        }
-      } catch {
-        // Use default stats on error
-      } finally {
-        setLoading(false)
-      }
+  const fetchStats = React.useCallback(async () => {
+    setLoading(true)
+    setStatsError(false)
+    try {
+      const res = await authFetch('/api/admin/dashboard', { cache: 'no-store' })
+      const data = await res.json()
+      if (!res.ok || !data.success || !data.data) throw new Error('Dashboard unavailable')
+      setStats(data.data)
+    } catch {
+      setStatsError(true)
+    } finally {
+      setLoading(false)
     }
-    fetchStats()
   }, [])
-
-  useEffect(() => {
-    authFetch('/api/orders?limit=5')
-      .then((r) => r.json())
-      .then((d) => {
-        setRecentOrders(extractItems<any>(d))
-      })
-      .catch(() => {})
-    authFetch('/api/products?status=active&limit=50')
-      .then((r) => r.json())
-      .then((d) => {
-        const items = extractItems<any>(d)
-        setLowStockProducts(items.filter((p: any) => Number(p.stock ?? 0) <= 10).slice(0, 5))
-      })
-      .catch(() => {})
-  }, [])
+  useEffect(() => { void fetchStats() }, [fetchStats])
 
   // Convert monthlyRevenue object to chart data array
   const chartData = React.useMemo(() => {
@@ -233,6 +219,7 @@ export default function DashboardHome() {
 
   return (
     <div className="space-y-6">
+      <div className="grid gap-4 md:grid-cols-2">
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
           <CardTitle className="text-sm font-medium">Cloud SMS BD balance</CardTitle>
@@ -261,6 +248,12 @@ export default function DashboardHome() {
           <p className="text-xs text-muted-foreground">Confirm and update this date after each registrar renewal.</p>
         </CardContent>
       </Card>
+      </div>
+      {statsError && <div role="alert" className="rounded-lg border border-amber-300 p-4 flex items-center justify-between gap-3">
+        <p className="text-sm">Dashboard data could not be refreshed. Try again before relying on totals.</p>
+        <Button size="sm" variant="outline" onClick={() => void fetchStats()}>Retry</Button>
+      </div>}
+      {!statsError && <>
       {/* Stats Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatCard
@@ -284,10 +277,10 @@ export default function DashboardHome() {
           description="Awaiting processing"
         />
         <StatCard
-          title="Total Customers"
-          value={(stats.totalCustomers ?? stats.totalUsers ?? 0).toLocaleString()}
+          title="Registered Customers"
+          value={(stats.totalCustomers ?? 0).toLocaleString()}
           icon={Users}
-          description="Registered users"
+          description="Customer accounts only"
         />
       </div>
       {/* Second row stats */}
@@ -322,7 +315,7 @@ export default function DashboardHome() {
                 <ShoppingCart className="size-5 text-emerald-600" />
                 Recent Orders
               </CardTitle>
-              <CardDescription className="text-xs mt-1">Latest 5 customer orders</CardDescription>
+              <CardDescription className="text-xs mt-1">Latest 5 orders, including guests</CardDescription>
             </div>
             <Button variant="outline" size="sm" onClick={() => navigate('admin-orders')}>
               View All Orders
@@ -377,7 +370,7 @@ export default function DashboardHome() {
                 <AlertTriangle className="size-5 text-amber-500" />
                 Low Stock Alert
               </CardTitle>
-              <CardDescription className="text-xs mt-1">Products with stock ≤ 10</CardDescription>
+              <CardDescription className="text-xs mt-1">Products with stock below 10</CardDescription>
             </div>
             <Button variant="outline" size="sm" onClick={() => navigate('admin-products')}>
               View All Products
@@ -424,8 +417,8 @@ export default function DashboardHome() {
       </div>
 
       {/* Revenue Chart + Low Stock */}
-      <div className="grid gap-4 lg:grid-cols-7">
-        <Card className="lg:col-span-4">
+      <div className="grid gap-4">
+        <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <TrendingUp className="size-5" /> Revenue Overview
@@ -449,108 +442,9 @@ export default function DashboardHome() {
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-3">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="size-5 text-yellow-500" /> Low Stock Alerts
-            </CardTitle>
-            <CardDescription>Products with stock below 10</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="max-h-64 overflow-y-auto space-y-3">
-              {(Array.isArray(stats.lowStockProducts) ? stats.lowStockProducts : []).length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-8">
-                  {typeof stats.lowStockProducts === 'number' ? `${stats.lowStockProducts} products with low stock` : 'No low stock products'}
-                </p>
-              ) : (
-                (Array.isArray(stats.lowStockProducts) ? stats.lowStockProducts : []).map((product) => (
-                  <div
-                    key={product.id}
-                    className="flex items-center justify-between p-2 rounded-md bg-muted/50"
-                  >
-                    <div>
-                      <p className="text-sm font-medium">{product.name}</p>
-                      <p className="text-xs text-muted-foreground">৳{product.price}</p>
-                    </div>
-                    <Badge
-                      variant={product.stock <= 0 ? 'destructive' : 'secondary'}
-                      className="text-xs"
-                    >
-                      {product.stock} left
-                    </Badge>
-                  </div>
-                ))
-              )}
-            </div>
-          </CardContent>
-        </Card>
       </div>
 
-      {/* Recent Orders */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle>Recent Orders</CardTitle>
-            <CardDescription>Latest orders from customers</CardDescription>
-          </div>
-          <Button variant="outline" size="sm" onClick={() => navigate('admin-orders')}>
-            View All
-          </Button>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Order #</TableHead>
-                <TableHead>Customer</TableHead>
-                <TableHead>Total</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Payment</TableHead>
-                <TableHead>Date</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {(Array.isArray(stats.recentOrders) ? stats.recentOrders : []).length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
-                    No orders yet
-                  </TableCell>
-                </TableRow>
-              ) : (
-                (Array.isArray(stats.recentOrders) ? stats.recentOrders : []).map((order) => (
-                  <TableRow key={order.id}>
-                    <TableCell className="font-medium">{order.orderNumber}</TableCell>
-                    <TableCell>{order.customerName}</TableCell>
-                    <TableCell>৳{(order.total ?? 0).toLocaleString()}</TableCell>
-                    <TableCell>
-                      <Badge
-                        className={statusColors[order.status] ?? 'bg-gray-100 text-gray-800'}
-                        variant="secondary"
-                      >
-                        {order.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          order.paymentStatus === 'PAID' ? 'default' : 'secondary'
-                        }
-                        className="text-xs"
-                      >
-                        {order.paymentStatus}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">
-                      {new Date(order.createdAt).toLocaleDateString()}
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-
+      </>}
       {/* Quick Actions */}
       <Card className="rounded-xl">
         <CardHeader>

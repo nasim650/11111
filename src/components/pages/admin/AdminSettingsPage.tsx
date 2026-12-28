@@ -3,7 +3,7 @@
 import { useInitialRequest } from '@/hooks/use-initial-request'
 import { shippingSettings } from '@/lib/shipping'
 
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useRef } from 'react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -182,6 +182,8 @@ interface FormErrors {
 export default function AdminSettingsPage() {
   const [config, setConfig] = useState<SiteConfig>(defaultConfig)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const baseline = useRef<SiteConfig | null>(null)
   const [saving, setSaving] = useState(false)
   const [activeTab, setActiveTab] = useState('general')
   const [errors, setErrors] = useState<FormErrors>({})
@@ -195,18 +197,22 @@ export default function AdminSettingsPage() {
   const [tabLoading, setTabLoading] = useState<Record<string, boolean>>({})
 
   const fetchConfig = useCallback(async () => {
+    setLoading(true)
+    setLoadError(false)
     try {
-      const res = await fetch('/api/site-config')
+      const res = await authFetch('/api/site-config', { cache: 'no-store' })
+      if (!res.ok) throw new Error('Settings unavailable')
       if (res.ok) {
         const data = await res.json()
-        const configItems = data.data || data || []
+        if (!data.success || !Array.isArray(data.data)) throw new Error('Settings unavailable')
+        const configItems = data.data
         const mapped: Record<string, string> = {}
         if (Array.isArray(configItems)) {
           configItems.forEach((item: { key: string; value: string; type: string }) => {
             mapped[item.key] = item.value
           })
         }
-        setConfig({
+        const loadedConfig: SiteConfig = {
           ...defaultConfig,
           siteName: mapped.siteName || defaultConfig.siteName,
           domainName: mapped.domain_name || defaultConfig.domainName,
@@ -268,10 +274,12 @@ export default function AdminSettingsPage() {
           freeDeliveryMessage: mapped.free_delivery_message || defaultConfig.freeDeliveryMessage,
 
           homepagePromoText: mapped.homepage_promo_text || defaultConfig.homepagePromoText,
-        })
+        }
+        baseline.current = loadedConfig
+        setConfig(loadedConfig)
       }
     } catch {
-      // Use defaults
+      setLoadError(true)
     } finally {
       setLoading(false)
     }
@@ -301,7 +309,7 @@ export default function AdminSettingsPage() {
     setSaving(true)
     try {
       // Save each config key as individual upsert
-      const entries: Array<{ key: string; value: string; type: string; group: string; label?: string }> = [
+      const toEntries = (config: SiteConfig): Array<{ key: string; value: string; type: string; group: string; label?: string }> => [
         { key: 'siteName', value: config.siteName, type: 'text', group: 'general', label: 'Site Name' },
         { key: 'domain_name', value: config.domainName, type: 'text', group: 'general', label: 'Registered domain' },
         { key: 'domain_expiry_date', value: config.domainExpiryDate, type: 'text', group: 'general', label: 'Domain expiry date' },
@@ -367,7 +375,11 @@ export default function AdminSettingsPage() {
         { key: 'homepage_promo_text', value: config.homepagePromoText || '', type: 'text', group: 'homepage', label: 'Homepage Promo Text' },
       ]
 
-      await Promise.all(
+      if (!baseline.current || loadError) throw new Error('Load settings before saving')
+      const previous = new Map(toEntries(baseline.current).map(entry => [entry.key, entry.value]))
+      const entries = toEntries(config).filter(entry => previous.get(entry.key) !== entry.value)
+      if (!entries.length) { toast.info('No changes to save'); return }
+      const results = await Promise.all(
         entries.map((entry) =>
           authFetch('/api/site-config', {
             method: 'POST',
@@ -376,6 +388,8 @@ export default function AdminSettingsPage() {
           })
         )
       )
+      if (results.some(result => !result.ok)) throw new Error('Some settings were not saved')
+      baseline.current = config
       toast.success('Settings saved successfully!')
     } catch {
       toast.error('Failed to save settings')
@@ -432,27 +446,14 @@ export default function AdminSettingsPage() {
     setPasswordErrors(errs)
     if (Object.keys(errs).length > 0) return
 
-    // Simulate password change
-    toast.success('Password changed successfully!')
+    toast.error('Password change is not connected to the server. No password was changed.')
     setCurrentPassword('')
     setNewPassword('')
     setConfirmPassword('')
   }
 
   function generateApiKey() {
-    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789'
-    let key = 'kk_'
-    for (let i = 0; i < 20; i++) {
-      key += chars.charAt(Math.floor(Math.random() * chars.length))
-    }
-    const newKey: ApiKeyEntry = {
-      id: String(Date.now()),
-      name: `API Key ${apiKeys.length + 1}`,
-      key,
-      createdAt: new Date().toISOString().split('T')[0],
-    }
-    setApiKeys((prev) => [...prev, newKey])
-    toast.success('New API key generated')
+    toast.info('Custom API key management is not connected. No key was created.')
   }
 
   function deleteApiKey(id: string) {
@@ -466,18 +467,15 @@ export default function AdminSettingsPage() {
   }
 
   async function handleBackup() {
-    setTabLoading((prev) => ({ ...prev, backup: true }))
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 2000))
-      updateConfig({ lastBackupDate: new Date().toISOString() })
-      toast.success('Backup completed successfully!')
-    } catch {
-      toast.error('Backup failed')
-    } finally {
-      setTabLoading((prev) => ({ ...prev, backup: false }))
-    }
+    toast.info('Database backups are managed in Neon. No backup was created here.')
   }
 
+  if (loadError && !loading) return (
+    <Card><CardContent className="p-8 space-y-3 text-center">
+      <p role="alert">Unable to load site settings. Saving defaults could overwrite your configuration.</p>
+      <Button onClick={() => void fetchConfig()}>Retry</Button>
+    </CardContent></Card>
+  )
   if (loading) {
     return (
       <div className="space-y-6">
@@ -590,7 +588,7 @@ export default function AdminSettingsPage() {
                 <Database className="size-5 text-primary" />
                 <CardTitle>Backup & Recovery</CardTitle>
               </div>
-              <CardDescription>Manage database backups and recovery options</CardDescription>
+              <CardDescription>Database backups and restores are managed by Neon; this panel does not run backups.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
@@ -1002,7 +1000,7 @@ export default function AdminSettingsPage() {
                   <Key className="size-5 text-primary" />
                   <div>
                     <CardTitle>API Keys</CardTitle>
-                    <CardDescription>Manage API integrations and keys</CardDescription>
+                    <CardDescription>Manage integration settings. Custom API key generation is not connected.</CardDescription>
                   </div>
                 </div>
                 <Button onClick={generateApiKey} size="sm" className="gap-2">

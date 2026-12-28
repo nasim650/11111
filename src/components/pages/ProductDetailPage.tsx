@@ -78,7 +78,7 @@ interface Review {
   user?: { name?: string }
 }
 
-interface ProductDetail {
+export interface ProductDetail {
   id: string
   name: string
   slug: string
@@ -120,6 +120,8 @@ interface RelatedProduct {
   isNewArrival?: boolean
   isBestSeller?: boolean
 }
+
+export type ProductDetailInitialData = { product: ProductDetail | null; reviews: Review[] }
 
 // ─── Animated Section Wrapper ─────────────────────────────────────────────────
 
@@ -280,7 +282,7 @@ function ScrollToTopButton() {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export default function ProductDetailPage() {
+export default function ProductDetailPage({ initialData }: { initialData?: ProductDetailInitialData }) {
   const {
     pageParams,
     navigate,
@@ -346,15 +348,19 @@ export default function ProductDetailPage() {
   const productQuery = useQuery({
     queryKey: ['product', productId, 'detail'],
     enabled: Boolean(productId),
-    queryFn: async () => {
-      const [productResponse, reviewsData] = await Promise.all([
-        fetch(`/api/products/${productId}`).then((r) => r.ok ? r.json() : null),
-        fetch(`/api/reviews?productId=${productId}`).then((r) => r.json()).catch(() => []),
-      ])
-      return {
-        product: (productResponse?.data || productResponse) as ProductDetail | null,
-        reviews: extractItems<Review>(reviewsData),
-      }
+    initialData: initialData?.product?.id === productId ? initialData : undefined,
+    retry: 2,
+    queryFn: async (): Promise<ProductDetailInitialData> => {
+      const response = await fetch(`/api/products/${encodeURIComponent(productId)}`, { cache: 'no-store' })
+      if (response.status === 404) return { product: null, reviews: [] }
+      if (!response.ok) throw new Error('Product service unavailable')
+      const payload = await response.json()
+      const result = payload.data as ProductDetail | undefined
+      if (!payload.success || !result?.id) throw new Error('Invalid product response')
+      const reviews = await fetch(`/api/reviews?productId=${encodeURIComponent(productId)}`, { cache: 'no-store' })
+        .then(async (r) => r.ok ? extractItems<Review>(await r.json()) : (result.reviews ?? []))
+        .catch(() => result.reviews ?? [])
+      return { product: result, reviews }
     },
   })
 
@@ -545,6 +551,15 @@ export default function ProductDetailPage() {
         </div>
       </div>
     )
+  }
+
+  if (!product && productQuery.isError) {
+    return <div className="container mx-auto px-4 py-20 text-center space-y-4">
+      <h2 className="text-2xl font-bold">Unable to load this product right now</h2>
+      <p className="text-muted-foreground">Please try again. A temporary connection issue does not mean the product has been removed.</p>
+      <Button onClick={() => void productQuery.refetch()} disabled={productQuery.isFetching}>Try Again</Button>
+      <Button variant="outline" onClick={() => navigate('home')}>Back to Home</Button>
+    </div>
   }
 
   // ── Not Found State ──

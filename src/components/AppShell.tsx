@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 // Eagerly load HomePage for instant first paint
 import HomePage from '@/components/pages/HomePage'
 import type { HomeInitialData } from '@/lib/home-data'
+import type { ProductDetailInitialData } from '@/components/pages/ProductDetailPage'
 
 // Lazy-loaded Customer Pages (code splitting)
 const ProductsPage = lazy(() => import('@/components/pages/ProductsPage'))
@@ -70,7 +71,7 @@ const adminPages = new Set<PageName>([
   'admin-contact-messages',
 ])
 
-function CustomerPageRenderer({ initialData }: { initialData?: HomeInitialData }) {
+function CustomerPageRenderer({ initialData, productData }: { initialData?: HomeInitialData; productData?: ProductDetailInitialData }) {
   const currentPage = useAppStore((s) => s.currentPage)
 
   const params = useAppStore(s => s.pageParams)
@@ -80,7 +81,7 @@ function CustomerPageRenderer({ initialData }: { initialData?: HomeInitialData }
     case 'products':
       return <Suspense fallback={<PageLoader />}><ProductsPage key={JSON.stringify([params.category,params.sort,params.search])} /></Suspense>
     case 'product-detail':
-      return <Suspense fallback={<PageLoader />}><ProductDetailPage key={String(params.id)} /></Suspense>
+      return <Suspense fallback={<PageLoader />}><ProductDetailPage key={String(params.id)} initialData={productData} /></Suspense>
     case 'cart':
       return <Suspense fallback={<PageLoader />}><CartPage /></Suspense>
     case 'checkout':
@@ -120,7 +121,7 @@ function CustomerPageRenderer({ initialData }: { initialData?: HomeInitialData }
   }
 }
 
-export default function AppShell({ initialData, initialProduct }: { initialData?: HomeInitialData; initialProduct?: { id: string; slug: string } }) {
+export default function AppShell({ initialData, initialProduct, productData }: { initialData?: HomeInitialData; initialProduct?: { id: string; slug: string }; productData?: ProductDetailInitialData }) {
   const [routeReady, setRouteReady] = useState(!initialProduct)
   useLayoutEffect(() => {
     if (initialProduct) {
@@ -181,7 +182,7 @@ export default function AppShell({ initialData, initialProduct }: { initialData?
   if (!routeReady) return <PageLoader />
 
   if (['cart','checkout','login','register','forgot-password','order-confirmation','order-tracking'].includes(currentPage)) {
-    return <Suspense fallback={<PageLoader/>}><CustomerPageRenderer initialData={initialData}/></Suspense>
+    return <Suspense fallback={<PageLoader/>}><CustomerPageRenderer initialData={initialData} productData={productData}/></Suspense>
   }
 
   const isAdminPage = adminPages.has(currentPage)
@@ -215,7 +216,7 @@ export default function AppShell({ initialData, initialProduct }: { initialData?
             </div>
           }
         >
-          <CustomerPageRenderer initialData={initialData} />
+          <CustomerPageRenderer initialData={initialData} productData={productData} />
         </Suspense>
       </main>
       <Footer />

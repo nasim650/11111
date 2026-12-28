@@ -22,12 +22,16 @@ export async function GET(request: NextRequest) {
   try {
     const url = new URL(request.url)
     const { page, limit, skip } = getPaginationParams(url)
+    if (limit > 200) return NextResponse.json({ success: false, error: 'Limit must be 1–200' }, { status: 400 })
     const folder = url.searchParams.get('folder')
     const type = url.searchParams.get('type')
 
     const where: Record<string, unknown> = {}
     if (folder) where.folder = folder
-    if (type) where.type = type
+    if (type === 'document') where.type = { in: ['document', 'pdf'] }
+    else if (type) where.type = type
+    const search = url.searchParams.get('search')?.trim()
+    if (search) where.name = { contains: search, mode: 'insensitive' }
 
     const [files, total] = await Promise.all([
       db.mediaFile.findMany({

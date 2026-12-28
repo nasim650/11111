@@ -2,7 +2,7 @@
 
 import { useInitialRequest } from '@/hooks/use-initial-request'
 
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useRef } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
-import { extractItems, authFetch, getApiErrorMessage } from '@/lib/api'
+import { extractItems, extractPagination, authFetch, getApiErrorMessage } from '@/lib/api'
 import { Camera, Upload, Trash2, Copy, Search, FolderOpen } from 'lucide-react'
 
 interface MediaFile {
@@ -38,26 +38,53 @@ export default function AdminMediaPage() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
+  const [pageSize, setPageSize] = useState(10)
+  const [customSize, setCustomSize] = useState('10')
+  const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
+  const [loadError, setLoadError] = useState(false)
+  const requestNumber = useRef(0)
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  function applyPageSize() {
+    const value = Number(customSize)
+    if (!Number.isInteger(value) || value < 1 || value > 200) {
+      toast.error('Enter a whole number from 1 to 200')
+      return
+    }
+    setPageSize(value)
+    setPage(1)
+  }
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [dragOver, setDragOver] = useState(false)
 
   const fetchFiles = useCallback(async () => {
+    const request = ++requestNumber.current
+    setLoading(true)
+    setLoadError(false)
     try {
-      const params = new URLSearchParams()
+      const params = new URLSearchParams({ page: String(page), limit: String(pageSize) })
       if (search) params.set('search', search)
       if (typeFilter !== 'all') params.set('type', typeFilter)
-      const res = await fetch(`/api/media?${params.toString()}`)
-      if (res.ok) {
-        const data = await res.json()
-        setFiles(extractItems(data))
+      const res = await authFetch(`/api/media?${params.toString()}`, { cache: 'no-store' })
+      const data = await res.json()
+      if (!res.ok || !data.success) throw new Error('Media unavailable')
+      if (request !== requestNumber.current) return
+      const pagination = extractPagination(data)
+      setTotal(pagination.total)
+      if (page > Math.max(1, pagination.totalPages)) {
+        setPage(Math.max(1, pagination.totalPages))
+        return
       }
+      setFiles(extractItems(data))
     } catch {
+      if (request !== requestNumber.current) return
+      setLoadError(true)
       toast.error('Failed to fetch media')
     } finally {
-      setLoading(false)
+      if (request === requestNumber.current) setLoading(false)
     }
-  }, [search, typeFilter])
+  }, [search, typeFilter, page, pageSize])
 
   useInitialRequest(fetchFiles)
 
@@ -97,6 +124,7 @@ export default function AdminMediaPage() {
   }
 
   function formatSize(bytes: number) {
+    if (bytes == null || !Number.isFinite(bytes)) return 'Size unknown'
     if (bytes < 1024) return `${bytes} B`
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -159,9 +187,9 @@ export default function AdminMediaPage() {
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-              <Input placeholder="Search files..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
+              <Input placeholder="Search files..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} className="pl-9" />
             </div>
-            <Select value={typeFilter} onValueChange={setTypeFilter}>
+            <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v); setPage(1) }}>
               <SelectTrigger className="w-full sm:w-40">
                 <SelectValue placeholder="Type" />
               </SelectTrigger>
@@ -172,6 +200,19 @@ export default function AdminMediaPage() {
                 <SelectItem value="document">Documents</SelectItem>
               </SelectContent>
             </Select>
+            <form onSubmit={(event) => { event.preventDefault(); applyPageSize() }} className="flex items-center gap-2 flex-wrap">
+              <Label htmlFor="media-page-size">Files per page</Label>
+              <Input id="media-page-size" aria-label="Files per page" type="number" min={1} max={200} step={1} value={customSize} onChange={(event) => setCustomSize(event.target.value)} className="w-24" />
+              <Button type="submit" variant="outline">Apply</Button>
+            </form>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-3 items-center justify-between">
+            <p className="text-sm text-muted-foreground" aria-live="polite">{loading ? 'Loading files…' : loadError ? 'File list unavailable' : total ? `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} of ${total} files` : '0 files'}</p>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" disabled={loading || page <= 1} onClick={() => setPage(p => p - 1)}>Previous</Button>
+              <span className="text-sm">Page {page} of {totalPages}</span>
+              <Button variant="outline" size="sm" disabled={loading || page >= totalPages} onClick={() => setPage(p => p + 1)}>Next</Button>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -181,6 +222,11 @@ export default function AdminMediaPage() {
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
           {[...Array(12)].map((_, i) => <Skeleton key={i} className="h-32 w-full rounded-lg" />)}
         </div>
+      ) : loadError ? (
+        <Card><CardContent className="text-center py-12 space-y-3">
+          <p role="alert">Unable to load files. No files have been removed.</p>
+          <Button variant="outline" onClick={() => void fetchFiles()}>Retry</Button>
+        </CardContent></Card>
       ) : files.length === 0 ? (
         <Card>
           <CardContent className="text-center py-12">
@@ -195,7 +241,7 @@ export default function AdminMediaPage() {
             <Card key={file.id} className="group relative overflow-hidden">
               <div className="aspect-square bg-muted flex items-center justify-center overflow-hidden">
                 {file.type?.startsWith('image') ? (
-                  <img src={file.url} alt={file.name} className="w-full h-full object-cover" />
+                  <img src={file.url} alt={file.name} loading="lazy" className="w-full h-full object-cover" />
                 ) : (
                   <span className="text-3xl">{getFileIcon(file.type)}</span>
                 )}
@@ -203,7 +249,7 @@ export default function AdminMediaPage() {
               <CardContent className="p-2">
                 <p className="text-xs font-medium truncate">{file.name}</p>
                 <p className="text-xs text-muted-foreground">{formatSize(file.size)}</p>
-                <div className="flex gap-1 mt-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex gap-1 mt-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                   <Button variant="ghost" size="icon" className="size-6" onClick={() => copyUrl(file.url)} title="Copy URL">
                     <Copy className="size-3" />
                   </Button>

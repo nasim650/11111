@@ -39,20 +39,33 @@ export default function AdminReviewsPage() {
   const [reviews, setReviews] = useState<Review[]>([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('all')
+  const [counts, setCounts] = useState({ all: 0, pending: 0, approved: 0, rejected: 0 })
+  const [fetchError, setFetchError] = useState(false)
   const [selectedReview, setSelectedReview] = useState<Review | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
 
   const fetchReviews = useCallback(async () => {
+    setFetchError(false)
+    setLoading(true)
     try {
-      const params = new URLSearchParams()
+      const params = new URLSearchParams({ scope: 'admin', limit: '50' })
       if (statusFilter !== 'all') params.set('status', statusFilter)
-      const res = await fetch(`/api/reviews?${params.toString()}`)
+      const res = await authFetch(`/api/reviews?${params.toString()}`, { cache: 'no-store' })
+      if (!res.ok) throw new Error('Reviews unavailable')
       if (res.ok) {
         const data = await res.json()
-        setReviews(extractItems(data))
+        if (!data.success) throw new Error('Reviews unavailable')
+        setCounts(data.data?.statusCounts ?? { all: 0, pending: 0, approved: 0, rejected: 0 })
+        setReviews(extractItems<any>(data).map(r => ({
+          ...r,
+          productName: r.product?.name || 'Product',
+          userName: r.user?.name || 'Customer',
+          status: !r.isActive ? 'rejected' : r.isApproved ? 'approved' : 'pending',
+        })))
       }
     } catch {
+      setFetchError(true)
       toast.error('Failed to fetch reviews')
     } finally {
       setLoading(false)
@@ -66,7 +79,7 @@ export default function AdminReviewsPage() {
       const res = await authFetch(`/api/reviews/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ isApproved: status === 'approved', isActive: status === 'approved' }),
       })
       if (!res.ok) throw new Error('Failed to update')
       toast.success(`Review ${status === 'approved' ? 'approved' : 'rejected'}`)
@@ -103,12 +116,6 @@ export default function AdminReviewsPage() {
     )
   }
 
-  const counts = {
-    all: reviews.length,
-    pending: reviews.filter((r) => r.status === 'pending').length,
-    approved: reviews.filter((r) => r.status === 'approved').length,
-    rejected: reviews.filter((r) => r.status === 'rejected').length,
-  }
 
   return (
     <div className="space-y-4">
@@ -125,6 +132,11 @@ export default function AdminReviewsPage() {
         <CardContent className="p-0">
           {loading ? (
             <div className="p-6 space-y-3">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : fetchError ? (
+            <div className="text-center py-12 space-y-3">
+              <p role="alert" className="text-sm text-muted-foreground">Unable to load reviews.</p>
+              <Button variant="outline" onClick={() => void fetchReviews()}>Retry</Button>
+            </div>
           ) : reviews.length === 0 ? (
             <div className="text-center py-12">
               <Star className="mx-auto size-10 text-muted-foreground mb-2" />

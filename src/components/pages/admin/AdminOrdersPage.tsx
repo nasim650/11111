@@ -91,6 +91,8 @@ export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('all')
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({})
+  const [fetchError, setFetchError] = useState(false)
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [updating, setUpdating] = useState(false)
@@ -99,13 +101,18 @@ export default function AdminOrdersPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
   const fetchOrders = useCallback(async () => {
+    setFetchError(false)
+    setLoading(true)
     try {
       const params = new URLSearchParams()
       if (statusFilter !== 'all') params.set('orderStatus', statusFilter)
       params.set('limit', '50')
-      const res = await fetch(`/api/orders?${params.toString()}`)
+      const res = await authFetch(`/api/orders?${params.toString()}`, { cache: 'no-store' })
+      if (!res.ok) throw new Error('Orders unavailable')
       if (res.ok) {
         const data = await res.json()
+        if (!data.success) throw new Error('Orders unavailable')
+        setStatusCounts(data.data?.statusCounts ?? {})
         // Map API field names to the Order interface expected by this component
         const rawOrders = extractItems<Record<string, unknown>>(data)
         const mapped: Order[] = rawOrders.map((o) => {
@@ -144,6 +151,7 @@ export default function AdminOrdersPage() {
         setOrders(mapped)
       }
     } catch {
+      setFetchError(true)
       toast.error('Failed to fetch orders')
     } finally {
       setLoading(false)
@@ -240,26 +248,15 @@ export default function AdminOrdersPage() {
 
   // ─── Status counts ───────────────────────────────────────────────────────
 
-  const countFor = (key: string) =>
-    orders.filter((o) => o.status === key || o.status === key.toUpperCase()).length
-
-  const counts = {
-    all: orders.length,
-    [ORDER_STATUS.PENDING]: countFor(ORDER_STATUS.PENDING),
-    [ORDER_STATUS.CONFIRMED]: countFor(ORDER_STATUS.CONFIRMED),
-    [ORDER_STATUS.PROCESSING]: countFor(ORDER_STATUS.PROCESSING),
-    [ORDER_STATUS.PACKED]: countFor(ORDER_STATUS.PACKED),
-    [ORDER_STATUS.READY_TO_SHIP]: countFor(ORDER_STATUS.READY_TO_SHIP),
-    [ORDER_STATUS.SHIPPED]: countFor(ORDER_STATUS.SHIPPED),
-    [ORDER_STATUS.DELIVERED]: countFor(ORDER_STATUS.DELIVERED),
-    [ORDER_STATUS.CANCELLED]: countFor(ORDER_STATUS.CANCELLED),
-    [ORDER_STATUS.RETURNED]: countFor(ORDER_STATUS.RETURNED),
+  const counts: Record<string, number> = {
+    ...Object.fromEntries(ALL_STATUSES.map(key => [key, statusCounts[key] ?? 0])),
+    all: Object.values(statusCounts).reduce((sum, count) => sum + count, 0),
   }
 
   return (
     <div className="space-y-4">
       {/* ─── Status Tabs ──────────────────────────────────────────────────── */}
-      <Tabs value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setLoading(true) }}>
+      <Tabs value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setSelectedIds(new Set()); setLoading(true) }}>
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="all">All ({counts.all})</TabsTrigger>
           {PRODUCTION_FLOW.map((s) => (
@@ -325,6 +322,11 @@ export default function AdminOrdersPage() {
         <CardContent className="p-0">
           {loading ? (
             <div className="p-6 space-y-3">{[...Array(5)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : fetchError ? (
+            <div className="text-center py-12 space-y-3">
+              <p role="alert" className="text-sm text-muted-foreground">Unable to load orders. This does not mean there are no orders.</p>
+              <Button variant="outline" onClick={() => void fetchOrders()}>Retry</Button>
+            </div>
           ) : orders.length === 0 ? (
             <div className="text-center py-12">
               <ShoppingCart className="mx-auto size-10 text-muted-foreground mb-2" />

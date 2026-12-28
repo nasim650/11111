@@ -18,6 +18,7 @@ import {
   SidebarInset,
   SidebarTrigger,
   SidebarSeparator,
+  useSidebar,
 } from '@/components/ui/sidebar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -124,6 +125,10 @@ function getPageTitle(page: PageName): string {
 }
 
 export default function AdminDashboardPage() {
+  return <SidebarProvider><AdminDashboardContent /></SidebarProvider>
+}
+function AdminDashboardContent() {
+  const { isMobile, setOpenMobile } = useSidebar()
   const { currentPage, navigate, user, siteConfig } = useAppStore()
   const [contactUnreadCount, setContactUnreadCount] = useState(0)
 
@@ -149,7 +154,7 @@ export default function AdminDashboardPage() {
   }, [])
 
   return (
-    <SidebarProvider>
+    <>
       <Sidebar side="left" variant="sidebar" collapsible="icon" className="border-r-0">
         <SidebarHeader className="bg-primary text-primary-foreground p-4">
           <div className="flex items-center gap-2 group-data-[collapsible=icon]:justify-center">
@@ -191,7 +196,7 @@ export default function AdminDashboardPage() {
                     <SidebarMenuItem key={item.page}>
                       <SidebarMenuButton
                         isActive={isActive}
-                        onClick={() => navigate(item.page)}
+                        onClick={() => { navigate(item.page); if (isMobile) setOpenMobile(false) }}
                         tooltip={item.label}
                         className={`${
                           isActive
@@ -286,6 +291,6 @@ export default function AdminDashboardPage() {
           {renderPage(currentPage)}
         </div>
       </SidebarInset>
-    </SidebarProvider>
+    </>
   )
 }

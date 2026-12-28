@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
     if (orderStatus) where.orderStatus = orderStatus
     if (paymentStatus) where.paymentStatus = paymentStatus
 
-    const [orders, total] = await Promise.all([
+    const [orders, total, statusRows] = await Promise.all([
       db.order.findMany({
         where,
         include: {
@@ -48,11 +48,15 @@ export async function GET(request: NextRequest) {
         take: limit,
       }),
       db.order.count({ where }),
+      isAdmin(role) ? db.order.groupBy({ by: ['orderStatus'], _count: { _all: true } }) : Promise.resolve([]),
     ])
 
     return NextResponse.json({
       success: true,
-      data: paginatedResponse(orders.map(publicOrder), total, page, limit),
+      data: {
+        ...paginatedResponse(orders.map(publicOrder), total, page, limit),
+        ...(isAdmin(role) ? { statusCounts: Object.fromEntries(statusRows.map(row => [row.orderStatus, row._count._all])) } : {}),
+      },
     })
   } catch (error) {
     console.error('Get orders error:', error)

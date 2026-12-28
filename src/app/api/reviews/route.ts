@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getUserFromRequest } from '@/lib/request-user'
-import { getPaginationParams, paginatedResponse } from '@/lib/utils'
+import { getPaginationParams, paginatedResponse, isAdmin } from '@/lib/utils'
 import { rateLimitOrResponse } from '@/lib/security'
 import { validateReview, validationError } from '@/lib/validation'
 
@@ -16,23 +16,43 @@ export async function GET(request: NextRequest) {
     const where: Record<string, unknown> = {}
     if (productId) where.productId = productId
     if (userId) where.userId = userId
-    if (isApproved !== null) where.isApproved = isApproved === 'true'
-    else where.isApproved = true // Default: only approved
+    const adminScope = url.searchParams.get('scope') === 'admin'
+    if (adminScope || isApproved === 'false') {
+      const user = await getUserFromRequest(request)
+      if (!isAdmin(user?.role)) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 })
+      const status = url.searchParams.get('status')
+      if (status === 'pending') { where.isActive = true; where.isApproved = false }
+      if (status === 'approved') { where.isActive = true; where.isApproved = true }
+      if (status === 'rejected') where.isActive = false
+      if (!adminScope && isApproved === 'false') where.isApproved = false
+    } else {
+      where.isApproved = true
+      where.isActive = true
+    }
 
-    const [reviews, total] = await Promise.all([
+    const [reviews, total, grouped] = await Promise.all([
       db.review.findMany({
         where,
-        include: { user: { select: { id: true, name: true, avatar: true } } },
+        include: { user: { select: { id: true, name: true, avatar: true } }, ...(adminScope ? { product: { select: { name: true } } } : {}) },
         orderBy: { createdAt: 'desc' },
         skip,
         take: limit,
       }),
       db.review.count({ where }),
+      adminScope ? db.review.groupBy({ by: ['isApproved', 'isActive'], _count: { _all: true } }) : Promise.resolve([]),
     ])
 
     return NextResponse.json({
       success: true,
-      data: paginatedResponse(reviews, total, page, limit),
+      data: {
+        ...paginatedResponse(reviews, total, page, limit),
+        ...(adminScope ? { statusCounts: grouped.reduce((counts, row) => {
+          const status = !row.isActive ? 'rejected' : row.isApproved ? 'approved' : 'pending'
+          counts[status] += row._count._all
+          counts.all += row._count._all
+          return counts
+        }, { all: 0, pending: 0, approved: 0, rejected: 0 }) } : {}),
+      },
     })
   } catch (error) {
     console.error('Get reviews error:', error)
