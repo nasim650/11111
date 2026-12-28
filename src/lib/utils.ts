@@ -75,6 +75,9 @@ export function isAdmin(role?: string | null): boolean {
  * Looks up user from DB to get current role
  */
 export async function getUserFromRequest(request: Request): Promise<{ userId: string; role: string } | null> {
+  // Client components also import cn() from this module. Exclude the server
+  // imports from the browser build, including the PostgreSQL transport.
+  if (typeof window !== 'undefined') return null
   const authHeader = request.headers.get('Authorization')
   const cookieHeader = request.headers.get('cookie') || ''
   const cookieToken = cookieHeader
