@@ -35,7 +35,9 @@ export async function GET(request: NextRequest) {
       method: 'GET',
       signal: AbortSignal.timeout(8000),
       cache: 'no-store',
-      redirect: 'error',
+      // Cloudflare's earlier compatibility date does not support redirect:error.
+      // Manual mode never forwards the credential; reject redirect status below.
+      redirect: 'manual',
       headers: { Accept: 'application/json' },
     })
     if (!response.ok) {
