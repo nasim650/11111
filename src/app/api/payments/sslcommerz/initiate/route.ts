@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { ownsGuestOrder } from '@/lib/guest-order'
 import { db } from '@/lib/db'
 import { createAuditLog } from '@/lib/audit'
 import { getUserFromRequest, isAdmin } from '@/lib/utils'
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    if (order.userId && (!authUser || (!isAdmin(authUser.role) && authUser.userId !== order.userId))) {
+    if (!isAdmin(authUser?.role ?? null) && (order.userId ? authUser?.userId !== order.userId : !ownsGuestOrder(request,order))) {
       return NextResponse.json(
         { success: false, error: 'Forbidden' },
         { status: 403 }

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { verifyOtp, OtpDeliveryUnavailableError } from '@/lib/otp'
+import { mergeCart } from '@/lib/merge-cart'
 import { db } from '@/lib/db'
 import { hashPassword, generateToken } from '@/lib/auth'
 import { validateRegistration, validationError } from '@/lib/validation'
@@ -17,41 +19,47 @@ export async function POST(request: NextRequest) {
     const { name, email, phone, password } = parsed.data
 
     // Check if user already exists
-    const conditions = [
-      ...(email ? [{ email }] : []),
-      ...(phone ? [{ phone }] : []),
-    ]
-    const existingUser = conditions.length > 0 
-      ? await db.user.findFirst({ where: { OR: conditions } }) 
-      : null
+    const conditions = [...(email ? [{ email }] : []), ...(phone ? [{ phone }] : [])]
+    const existingUser = conditions.length > 0 ? await db.user.findFirst({ where: { OR: conditions } }) : null
 
     if (existingUser) {
       return NextResponse.json(
         { success: false, error: 'User already exists with this email/phone' },
-        { status: 409 }
+        { status: 409 },
       )
     }
 
+    if (!phone) return NextResponse.json({ success: false, error: 'Enter a mobile number' }, { status: 400 })
+    const verified = await verifyOtp(phone, 'signup', body.code)
+    if (!verified.ok) return NextResponse.json({ success: false, error: verified.error }, { status: 400 })
     const hashedPassword = await hashPassword(password)
 
-    const user = await db.user.create({
-      data: {
-        name: name || null,
-        email: email || null,
-        phone: phone || null,
-        password: hashedPassword,
-        role: 'customer',
-      },
-    })
+    const user = await db.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          name: name || null,
+          email: email || null,
+          phone: phone || null,
+          password: hashedPassword,
+          role: 'customer',
+          isVerified: true,
+        },
+      })
 
+      await mergeCart(tx, created.id, body.sessionId)
+      return created
+    })
     const token = await generateToken(user.id, user.sessionVersion)
 
     const { password: _, ...userWithoutPassword } = user
 
-    const response = NextResponse.json({
-      success: true,
-      data: { user: userWithoutPassword, token },
-    }, { status: 201 })
+    const response = NextResponse.json(
+      {
+        success: true,
+        data: { user: userWithoutPassword, token },
+      },
+      { status: 201 },
+    )
     response.cookies.set('auth_token', token, {
       httpOnly: true,
       sameSite: 'lax',
@@ -61,10 +69,11 @@ export async function POST(request: NextRequest) {
     })
     return response
   } catch (error) {
-    console.error('Register error:', error)
+    if (error instanceof OtpDeliveryUnavailableError)
+      return NextResponse.json({ success: false, error: error.message }, { status: 503 })
     return NextResponse.json(
       { success: false, error: 'Unable to create your account right now. Please try again later.' },
-      { status: 500 }
+      { status: 500 },
     )
   }
 }

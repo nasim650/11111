@@ -73,13 +73,14 @@ const adminPages = new Set<PageName>([
 function CustomerPageRenderer({ initialData }: { initialData?: HomeInitialData }) {
   const currentPage = useAppStore((s) => s.currentPage)
 
+  const params = useAppStore(s => s.pageParams)
   switch (currentPage) {
     case 'home':
       return <HomePage initialData={initialData} />
     case 'products':
-      return <Suspense fallback={<PageLoader />}><ProductsPage /></Suspense>
+      return <Suspense fallback={<PageLoader />}><ProductsPage key={JSON.stringify([params.category,params.sort,params.search])} /></Suspense>
     case 'product-detail':
-      return <Suspense fallback={<PageLoader />}><ProductDetailPage /></Suspense>
+      return <Suspense fallback={<PageLoader />}><ProductDetailPage key={String(params.id)} /></Suspense>
     case 'cart':
       return <Suspense fallback={<PageLoader />}><CartPage /></Suspense>
     case 'checkout':
@@ -132,10 +133,15 @@ export default function AppShell({ initialData }: { initialData?: HomeInitialDat
 
   // Load initial data after mount
   useEffect(() => {
-    loadUser()
-    loadSiteConfig()
-    loadCart()
-    loadWishlist()
+    void loadSiteConfig()
+    let active = true
+    void loadUser().then(() => {
+      if (active) {
+        void loadCart()
+        void loadWishlist()
+      }
+    })
+    return () => { active = false }
   }, [loadUser, loadCart, loadWishlist, loadSiteConfig])
 
   // Handle SSLCommerz payment return
@@ -145,15 +151,9 @@ export default function AppShell({ initialData }: { initialData?: HomeInitialDat
     const paymentStatus = params.get('payment')
     const orderId = params.get('orderId')
 
-    if (paymentStatus === 'success' && orderId) {
+    if (paymentStatus && orderId && ['success','fail','failed','cancel','cancelled','pending'].includes(paymentStatus.toLowerCase())) {
       window.history.replaceState({}, '', '/')
-      clearCart?.()
-      toast.success('Payment successful! Your order has been placed.')
-      navigate('order-confirmation', { orderId })
-    } else if (paymentStatus === 'fail') {
-      window.history.replaceState({}, '', '/')
-      toast.error('Payment failed. Please try again or choose a different payment method.')
-      navigate('orders')
+      navigate('order-confirmation', {orderId})
     }
   }, [clearCart, navigate])
 
@@ -162,6 +162,10 @@ export default function AppShell({ initialData }: { initialData?: HomeInitialDat
       navigate('login')
     }
   }, [isAuthenticated, currentPage, navigate, user])
+
+  if (['cart','checkout','login','register','forgot-password','order-confirmation','order-tracking'].includes(currentPage)) {
+    return <Suspense fallback={<PageLoader/>}><CustomerPageRenderer initialData={initialData}/></Suspense>
+  }
 
   const isAdminPage = adminPages.has(currentPage)
 

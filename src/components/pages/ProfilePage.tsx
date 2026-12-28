@@ -1,4 +1,6 @@
 'use client'
+import { asciiDigits, isValidBangladeshPhone, normalizePhone } from '@/lib/validation'
+import { addressPayload } from '@/lib/checkout-address'
 
 import { useEffect, useReducer, useState, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -33,7 +35,7 @@ import {
 import { useAppStore } from '@/lib/store'
 import { extractItems } from '@/lib/api'
 import SmartAddressForm from '@/components/shared/SmartAddressForm'
-import { packSmartAddress, unpackSmartAddress, type SmartAddressData } from '@/lib/bangladesh-address'
+import { unpackSmartAddress, type SmartAddressData } from '@/lib/bangladesh-address'
 import { toast } from 'sonner'
 interface Address {
   id: string
@@ -160,10 +162,6 @@ export default function ProfilePage() {
   // Address form
   const [showAddressForm, setShowAddressForm] = useState(false)
   const [editingAddressId, setEditingAddressId] = useState<string | null>(null)
-  const [addressForm, setAddressForm] = useState({
-    name: '', phone: '', address: '', city: '', district: '', postalCode: '', isDefault: false
-  })
-  const [addressErrors, setAddressErrors] = useState<Record<string, string>>({})
 
   // Use reducer for data fetched in effects
   const [addresses, setAddresses] = useReducer(
@@ -220,14 +218,14 @@ export default function ProfilePage() {
   }
 
   const validateEmail = (val: string) => {
-    if (!val.trim()) return 'Email is required'
+    if (!val.trim()) return phone.trim() ? '' : 'Enter a phone or email'
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) return 'Please enter a valid email'
     return ''
   }
 
   const validatePhone = (val: string) => {
     if (!val.trim()) return '' // phone is optional
-    if (!/^[\d+\-\s()]{7,15}$/.test(val.trim())) return 'Please enter a valid phone number'
+    if (!isValidBangladeshPhone(val)) return 'Please enter a valid phone number'
     return ''
   }
 
@@ -257,7 +255,7 @@ export default function ProfilePage() {
       const res = await fetch(`/api/users/${user.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, phone }),
+        body: JSON.stringify({ name: name.trim(), email: email.trim().toLowerCase() || null, phone: normalizePhone(phone) }),
       })
       const data = await res.json()
       if (!res.ok || !data.success) throw new Error('Failed to update profile')
@@ -384,22 +382,11 @@ export default function ProfilePage() {
     }
   }
 
-  const validateAddressForm = () => {
-    const errs: Record<string, string> = {}
-    if (!addressForm.name.trim()) errs.name = 'Name is required'
-    if (!addressForm.phone.trim()) errs.phone = 'Phone is required'
-    else if (!/^[\d+\-\s()]{7,15}$/.test(addressForm.phone.trim())) errs.phone = 'Invalid phone number'
-    if (!addressForm.address.trim()) errs.address = 'Address is required'
-    if (!addressForm.city.trim()) errs.city = 'City is required'
-    setAddressErrors(errs)
-    return Object.keys(errs).length === 0
-  }
-
   const handleSaveSmartAddress = async (smart: SmartAddressData) => {
     if (!user?.id) return
     setSaving(true)
     try {
-      const packed = packSmartAddress(smart)
+      const packed = addressPayload(smart)
       const isEdit = !!editingAddressId
       const url = isEdit ? `/api/addresses/${editingAddressId}` : '/api/addresses'
       const method = isEdit ? 'PUT' : 'POST'
@@ -413,12 +400,13 @@ export default function ProfilePage() {
       if (!res.ok) throw new Error(isEdit ? 'Failed to update address' : 'Failed to save address')
       const data = await res.json()
       const saved = data.data || data
+      const updated = saved.isDefault ? addresses.map(a => ({...a,isDefault:false})) : addresses
 
       if (isEdit) {
-        setAddresses(addresses.map((a) => (a.id === editingAddressId ? saved : a)))
+        setAddresses(updated.map((a) => (a.id === editingAddressId ? saved : a)))
         toast.success('Address updated successfully!')
       } else {
-        setAddresses([...addresses, saved])
+        setAddresses([...updated, saved])
         toast.success('Smart address saved successfully!')
       }
 
@@ -433,16 +421,6 @@ export default function ProfilePage() {
 
   const handleEditAddress = (addr: Address) => {
     setEditingAddressId(addr.id)
-    setAddressForm({
-      name: addr.name,
-      phone: addr.phone,
-      address: addr.address,
-      city: addr.city,
-      district: addr.district || '',
-      postalCode: addr.postalCode || '',
-      isDefault: addr.isDefault,
-    })
-    setAddressErrors({})
     setShowAddressForm(true)
   }
 
@@ -825,7 +803,7 @@ export default function ProfilePage() {
                       <div className="flex items-center gap-2 w-full sm:w-auto">
                         <Input
                           value={otpCode}
-                          onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                          onChange={(event) => setOtpCode(asciiDigits(event.target.value).replace(/\D/g, '').slice(0, 6))}
                           inputMode="numeric"
                           maxLength={6}
                           placeholder="6-digit code"
@@ -993,8 +971,6 @@ export default function ProfilePage() {
                   </CardTitle>
                   <Button size="sm" className="rounded-lg" onClick={() => {
                     setEditingAddressId(null)
-                    setAddressForm({ name: '', phone: '', address: '', city: '', district: '', postalCode: '', isDefault: false })
-                    setAddressErrors({})
                     setShowAddressForm(!showAddressForm)
                   }}>
                     <Plus className="h-4 w-4 mr-1.5" /> Add Address
@@ -1010,6 +986,7 @@ export default function ProfilePage() {
                         className="mb-6 overflow-hidden"
                       >
                         <SmartAddressForm
+                          key={editingAddressId || 'new'}
                           initialValues={
                             editingAddressId
                               ? unpackSmartAddress(addresses.find((a) => a.id === editingAddressId))

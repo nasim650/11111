@@ -1,6 +1,8 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import { useInitialRequest } from '@/hooks/use-initial-request'
+
+import React, { useState, useCallback } from 'react'
 import { format } from 'date-fns'
 import {
   Table,
@@ -118,9 +120,7 @@ export default function AdminPaymentsPage() {
     }
   }
 
-  useEffect(() => {
-    fetchPayments()
-  }, [page, limit, status])
+  useInitialRequest(useCallback(() => fetchPayments(), [page, limit, status]))
 
   const handleViewDetails = (payment: Payment) => {
     setSelectedPayment(payment)

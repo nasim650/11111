@@ -969,7 +969,7 @@ function BestSellersSection({ products, navigate }: {
                       onClick={async () => {
                         setLoadingId(p.id)
                         try {
-                          await addToCart({
+                          useAppStore.getState().buyNow({
                             productId: p.id,
                             productName: p.name,
                             price: p.price,
@@ -979,7 +979,6 @@ function BestSellersSection({ products, navigate }: {
                             image: imageUrl,
                             stock: p.stock,
                           })
-                          navigate('checkout')
                         } finally {
                           setLoadingId(null)
                         }
@@ -1410,7 +1409,6 @@ export default function HomePage({ initialData }: { initialData?: HomeInitialDat
   const [discountProducts, setDiscountProducts] = useState<Product[]>(() =>
     seeded ? seedProducts.filter((p) => p.discountPrice != null && p.discountPrice < p.price) : []
   )
-  const [flashSaleProducts, setFlashSaleProducts] = useState<Product[]>([])
   const [featuredProducts, setFeaturedProducts] = useState<Product[]>(() =>
     seeded ? seedProducts.filter((p) => p.isFeatured || p.status === 'active').slice(0, 8) : []
   )
@@ -1420,7 +1418,6 @@ export default function HomePage({ initialData }: { initialData?: HomeInitialDat
   const [newArrivals, setNewArrivals] = useState<Product[]>(() =>
     seeded ? seedProducts.filter((p) => p.isNewArrival).slice(0, 8) : []
   )
-  const [recentProducts, setRecentProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(!seeded)
 
   useEffect(() => {
@@ -1448,7 +1445,6 @@ export default function HomePage({ initialData }: { initialData?: HomeInitialDat
 
           setFeaturedProducts(allProds.filter((p) => p.isFeatured || p.status === 'active').slice(0, 8))
           setDiscountProducts(allProds.filter((p) => p.discountPrice != null && p.discountPrice < p.price))
-          // setFlashSaleProducts handled in separate effect
           setBestSellers(allProds.filter((p) => p.isBestSeller).slice(0, 8))
           setNewArrivals(allProds.filter((p) => p.isNewArrival).slice(0, 8))
         }
@@ -1461,36 +1457,8 @@ export default function HomePage({ initialData }: { initialData?: HomeInitialDat
     loadAll()
   }, [seeded])
 
-  useEffect(() => {
-    if (!recentlyViewed || recentlyViewed.length === 0) {
-      setRecentProducts([])
-      return
-    }
-    let cancelled = false
-    const ids = recentlyViewed.slice(0, 4)
-    Promise.allSettled(
-      ids.map((id) =>
-        fetch(`/api/products/${id}`)
-          .then((r) => r.json())
-          .then((d) => (d?.data ?? d) as Product | null)
-      )
-    ).then((results) => {
-      if (cancelled) return
-      const valid = results
-        .filter((r): r is PromiseFulfilledResult<Product> =>
-          r.status === 'fulfilled' && Boolean(r.value)
-        )
-        .map((r) => r.value)
-      setRecentProducts(valid)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [recentlyViewed])
-
-  useEffect(() => {
-    if (allFetchedProducts.length === 0) return;
-    
+  const flashSaleProducts = useMemo(() => {
+    if (allFetchedProducts.length === 0) return []
     let flashSaleProds: Product[] = [];
     if (siteConfig?.flash_sale) {
       try {
@@ -1505,7 +1473,7 @@ export default function HomePage({ initialData }: { initialData?: HomeInitialDat
       // No legacy fallback
       flashSaleProds = [];
     }
-    setFlashSaleProducts(flashSaleProds);
+    return flashSaleProds
   }, [allFetchedProducts, siteConfig?.flash_sale]);
 
   const handleSearchSubmit = (query: string) => {

@@ -16,6 +16,8 @@ const ADMIN_ID = process.env.PROBE_ADMIN_ID || 'admin@khatikhadyo.com'
 const ADMIN_PW = process.env.PROBE_ADMIN_PW || 'admin123'
 const RUN = Date.now() // unique suffix so stale leftovers can never collide
 
+import { randomBytes } from 'node:crypto'
+import bcrypt from 'bcryptjs'
 import { PrismaClient } from '@prisma/client'
 const db = new PrismaClient()
 
@@ -367,16 +369,16 @@ async function main() {
   // ══ 6. DEACTIVATED USER REJECTED (D11) ════════════════════════
   {
     const email = `test-lifecycle-${Date.now()}@example.com`
-    const reg = await req('POST', '/api/auth/register', {
-      body: { identifier: email, password: 'TestPass123!', name: 'TEST Lifecycle User' },
-      origin: false,
-    })
-    const userId = reg.json?.data?.user?.id || reg.json?.data?.id
-    record('user: register test account', reg.status < 300 && Boolean(userId), `got ${reg.status} ${reg.json?.error || ''}`)
+    // This test needs an active fixture. Signup OTP is covered by checkout-tests.mjs.
+    const fixturePassword = randomBytes(24).toString('hex')
+    const {id: userId} = await db.user.create({data: {
+      email, password: await bcrypt.hash(fixturePassword, 12), name: 'TEST Lifecycle User',
+    }})
+    record('user: create active fixture', Boolean(userId))
     if (userId) {
       cleanup.push({ label: 'user', run: () => req('DELETE', `/api/users/${userId}`, { token: admin }) })
 
-      const login = await req('POST', '/api/auth/login', { body: { identifier: email, password: 'TestPass123!' }, origin: false })
+      const login = await req('POST', '/api/auth/login', { body: { identifier: email, password: fixturePassword }, origin: false })
       const userToken = login.json?.data?.token
       record('user: login works while active', Boolean(userToken))
 

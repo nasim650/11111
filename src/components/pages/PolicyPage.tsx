@@ -1,6 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useInitialRequest } from '@/hooks/use-initial-request'
+
+import { useCallback, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -131,7 +133,7 @@ export default function PolicyPage({ slug: slugProp }: { slug?: string }) {
       const r = await fetch(`/api/policy-pages/slug/${s}`)
       if (!r.ok) throw new Error('Not found')
       const data = await r.json()
-      setPolicy(data)
+      setPolicy(data.data || data)
     } catch {
       setPolicy(null)
     } finally {
@@ -139,9 +141,7 @@ export default function PolicyPage({ slug: slugProp }: { slug?: string }) {
     }
   }, [])
 
-  useEffect(() => {
-    fetchPolicy(slug)
-  }, [slug, fetchPolicy])
+  useInitialRequest(useCallback(() => fetchPolicy(slug), [slug, fetchPolicy]))
 
   if (loading) {
     return (

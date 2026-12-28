@@ -40,7 +40,8 @@ export default function Error({
             if (typeof window !== 'undefined') {
               localStorage.removeItem('kk-app-store')
               localStorage.removeItem('khati-khadyo-storage')
-              window.location.href = '/'
+              window.history.replaceState(null, '', '/')
+              window.location.reload()
             }
           }}
           variant="outline"

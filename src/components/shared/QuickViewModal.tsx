@@ -1,6 +1,8 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useQuery } from '@tanstack/react-query'
+
+import { useState, useCallback } from 'react'
 import Image from 'next/image'
 import { ShoppingCart, Heart, Eye, Minus, Plus, ChevronLeft, ChevronRight, Package, Check, AlertTriangle, X, BadgeCheck } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -44,35 +46,28 @@ interface QuickProduct {
 }
 
 export default function QuickViewModal() {
+  const id = useAppStore(s => s.isQuickViewOpen ? s.quickViewProductId : null)
+  return <QuickView key={id || 'closed'} />
+}
+
+function QuickView() {
   const { isQuickViewOpen, quickViewProductId, closeQuickView, navigate, addToCart, isInWishlist, toggleWishlist } = useAppStore()
-  const [product, setProduct] = useState<QuickProduct | null>(null)
-  const [loading, setLoading] = useState(true)
   const [adding, setAdding] = useState(false)
   const [quantity, setQuantity] = useState(1)
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
   const [imageLoading, setImageLoading] = useState(true)
   const wishlisted = quickViewProductId ? isInWishlist(quickViewProductId) : false
 
-  useEffect(() => {
-    if (isQuickViewOpen && quickViewProductId) {
-      setLoading(true)
-      setQuantity(1)
-      setCurrentImageIndex(0)
-      fetch(`/api/products/${quickViewProductId}`)
-        .then((res) => res.json())
-        .then((data) => {
-          const productData = data?.data || data
-          setProduct(productData)
-          setLoading(false)
-        })
-        .catch(() => {
-          setProduct(null)
-          setLoading(false)
-        })
-    } else {
-      setProduct(null)
+  const {data:product, isLoading:loading} = useQuery<QuickProduct>({
+    queryKey:['product',quickViewProductId,'preview'],
+    enabled:!!isQuickViewOpen && !!quickViewProductId,
+    queryFn:async({signal}) => {
+      const res=await fetch('/api/products/'+encodeURIComponent(quickViewProductId || ''),{signal})
+      if(!res.ok) throw new Error('Product not available')
+      const json=await res.json()
+      return json.data ?? json
     }
-  }, [isQuickViewOpen, quickViewProductId])
+  })
 
   const images = product?.images?.filter((img) => img.url) || []
   const hasMultipleImages = images.length > 1

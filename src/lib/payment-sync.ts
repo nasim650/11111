@@ -85,16 +85,15 @@ export async function recordPaymentEvent(params: {
 
     const order = await tx.order.findUnique({
       where: { id: params.orderId },
-      select: { orderStatus: true },
+      select: { orderStatus: true, userId:true },
     })
 
     const orderData: Record<string, unknown> = {
       paymentStatus: orderPaymentStatus,
       ...(payment.method ? { paymentMethod: payment.method } : {}),
     }
-    // Advance pending -> confirmed on payment, but never resurrect or
-    // regress an order that has moved on (cancelled/shipped/delivered/...).
-    if (paid && order?.orderStatus === 'pending') {
+    // Guest orders stay pending until staff confirm by phone, even when paid.
+    if (paid && order?.userId && order.orderStatus === 'pending') {
       orderData.orderStatus = 'confirmed'
     }
 

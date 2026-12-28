@@ -1,3 +1,4 @@
+import { shippingSettings } from './shipping'
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { extractItems } from '@/lib/api'
@@ -132,7 +133,7 @@ function getOrCreateSessionId(): string {
   const KEY = 'kk_session_id'
   let id = localStorage.getItem(KEY)
   if (!id) {
-    id = `session_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+    id = 'session_' + Array.from(crypto.getRandomValues(new Uint8Array(24)), b=>b.toString(16).padStart(2,'0')).join('')
     localStorage.setItem(KEY, id)
   }
   return id
@@ -146,6 +147,10 @@ function getSessionId(): string | null {
 // ─── Store Interface ─────────────────────────────────────────────────────────
 
 export interface AppStore {
+  language: 'en' | 'bn'
+  coupon: string
+  setCoupon: (code:string) => void
+  buyNow: (item:Omit<CartItem,'id'>) => void
   // ── Navigation ──
   currentPage: PageName
   pageParams: Record<string, unknown>
@@ -156,10 +161,10 @@ export interface AppStore {
   isAuthenticated: boolean
   accessToken: string | null
   login: (credentials: { identifier?: string; email?: string; phone?: string; password: string }) => Promise<void>
-  register: (data: { name?: string; identifier?: string; email?: string; phone?: string; password: string }) => Promise<void>
+  register: (data: { code: string; name?: string; identifier?: string; email?: string; phone?: string; password: string }) => Promise<void>
   logout: () => void
   setUser: (user: User | null) => void
-  loadUser: () => void
+  loadUser: () => Promise<void>
 
   // ── Cart ──
   cartItems: CartItem[]
@@ -298,6 +303,13 @@ export const useAppStore = create<AppStore>()(
   persist(
     (set, get) => ({
       // ── Navigation ────────────────────────────────────────────────────────
+      language:'en',
+      coupon:'',
+      setCoupon: (coupon) => set({coupon}),
+      buyNow: item => {
+        const {currentPage,pageParams,navigate} = get()
+        navigate('checkout',{direct:{...item,id:'direct'},from:currentPage,previous:pageParams})
+      },
       currentPage: 'home' as PageName,
       pageParams: {},
 
@@ -317,7 +329,7 @@ export const useAppStore = create<AppStore>()(
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(credentials),
+          body: JSON.stringify({...credentials,sessionId:getSessionId()}),
         })
 
         if (!res.ok) {
@@ -334,7 +346,13 @@ export const useAppStore = create<AppStore>()(
         // Removed manual localStorage set, Zustand persist handles this
 
         // After login, merge guest cart into user cart and reload
+        const localItems = get().cartItems.filter(item => item.id.startsWith('local_'))
+        if (localItems.length) set({cartItems:get().cartItems.filter(item=>!item.id.startsWith('local_'))})
+        if (typeof window !== 'undefined') localStorage.removeItem('kk_session_id')
         await get().loadCart()
+        if (user.role === 'customer') {
+          for (const item of localItems) await get().addToCart(item)
+        }
         await get().loadWishlist()
       },
 
@@ -342,7 +360,7 @@ export const useAppStore = create<AppStore>()(
         const res = await fetch('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(registerData),
+          body: JSON.stringify({...registerData,sessionId:getSessionId()}),
         })
 
         if (!res.ok) {
@@ -359,7 +377,13 @@ export const useAppStore = create<AppStore>()(
         // Removed manual localStorage set, Zustand persist handles this
 
         // After registration, reload cart and wishlist
+        const localItems = get().cartItems.filter(item => item.id.startsWith('local_'))
+        if (localItems.length) set({cartItems:get().cartItems.filter(item=>!item.id.startsWith('local_'))})
+        if (typeof window !== 'undefined') localStorage.removeItem('kk_session_id')
         await get().loadCart()
+        if (user.role === 'customer') {
+          for (const item of localItems) await get().addToCart(item)
+        }
         await get().loadWishlist()
       },
 
@@ -378,6 +402,7 @@ export const useAppStore = create<AppStore>()(
           accessToken: null,
           isAuthenticated: false,
           cartItems: [],
+          coupon: '',
           wishlistItems: [],
         })
         // Clear persisted user data but keep session id for guest cart
@@ -391,8 +416,21 @@ export const useAppStore = create<AppStore>()(
         set({ user, isAuthenticated: !!user })
       },
 
-      loadUser: () => {
-        // Zustand persist handles hydration automatically via useAppStore.persist.rehydrate()
+      loadUser: async () => {
+        const previous = get().user
+        if (!previous) return
+        try {
+          const res = await fetch('/api/auth/me', {cache:'no-store'})
+          const user = res.ok ? (await res.json()).data : null
+          if (get().user !== previous) return
+          if (user?.id === previous.id) {
+            set({user, isAuthenticated:true})
+          } else if (user || res.status === 401 || res.status === 404) {
+            set({user, isAuthenticated:!!user, accessToken:null, cartItems:[], wishlistItems:[], coupon:''})
+          }
+        } catch {
+          // Keep local state during a network interruption. The server checks each request.
+        }
       },
 
       // ── Cart ──────────────────────────────────────────────────────────────
@@ -534,9 +572,10 @@ export const useAppStore = create<AppStore>()(
       removeFromCart: async (cartItemId) => {
         // Optimistic update
         const previous = get().cartItems
-        set((s) => ({
-          cartItems: s.cartItems.filter((ci) => ci.id !== cartItemId),
-        }))
+        const coupon = get().coupon
+        const remaining = previous.filter(ci => ci.id !== cartItemId)
+        set({cartItems:remaining, coupon:remaining.length ? coupon : ''})
+        if (cartItemId.startsWith('local_')) return
 
         try {
           const token = get().accessToken
@@ -556,7 +595,7 @@ export const useAppStore = create<AppStore>()(
           }
         } catch (error) {
           console.error('Failed to remove from cart:', error)
-          set({ cartItems: previous })
+          set({ cartItems: previous, coupon })
         }
       },
 
@@ -573,6 +612,7 @@ export const useAppStore = create<AppStore>()(
 
         try {
           const token = get().accessToken
+          if (cartItemId.startsWith('local_')) return
           const updateHeaders: Record<string, string> = { 'Content-Type': 'application/json' }
           if (token) updateHeaders['Authorization'] = `Bearer ${token}`
           const updSession = getSessionId()
@@ -595,7 +635,7 @@ export const useAppStore = create<AppStore>()(
 
       clearCart: async () => {
         const previous = get().cartItems
-        set({ cartItems: [] })
+        set({ cartItems: [], coupon: '' })
 
         // Delete all items from server
         try {
@@ -664,7 +704,9 @@ export const useAppStore = create<AppStore>()(
             }
           )
 
-          set({ cartItems, cartLoading: false })
+          if (get().user?.id !== userId) return
+          const local = get().cartItems.filter(item => item.id.startsWith('local_') && !cartItems.some(line=>line.productId===item.productId))
+          set({ cartItems: [...cartItems,...local], cartLoading: false })
         } catch (error) {
           console.error('Failed to load cart:', error)
           set({ cartLoading: false })
@@ -1016,10 +1058,9 @@ export const useAppStore = create<AppStore>()(
               twitter: configMap.twitter || defaultSiteConfig.socialLinks.twitter,
               youtube: configMap.youtube || defaultSiteConfig.socialLinks.youtube,
             },
-            freeShippingThreshold: Number(configMap.free_delivery_min) || defaultSiteConfig.freeShippingThreshold,
-            shippingCharge: Number(configMap.delivery_charge) || defaultSiteConfig.shippingCharge,
+            ...shippingSettings(configMap),
             taxRate: Number(configMap.taxRate) || defaultSiteConfig.taxRate,
-            enableCod: configMap.cod_enabled === 'true' || defaultSiteConfig.enableCod,
+            enableCod: (configMap.cod_enabled ?? configMap.enableCod) !== 'false',
             enableOnlinePayment: configMap.enableOnlinePayment === 'true' || defaultSiteConfig.enableOnlinePayment,
             minOrderAmount: Number(configMap.minOrderAmount) || defaultSiteConfig.minOrderAmount,
             returnWindowDays: Number(configMap.returnWindowDays) || defaultSiteConfig.returnWindowDays,
@@ -1083,6 +1124,8 @@ export const useAppStore = create<AppStore>()(
         }
       }),
       partialize: (state) => ({
+        language: state.language,
+        coupon: state.coupon,
         // Only persist essential fields.
         // NOTE: accessToken is intentionally NOT persisted — auth rides on
         // the httpOnly auth_token cookie so XSS cannot steal the JWT.

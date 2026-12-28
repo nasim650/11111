@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { normalizeEmail, normalizePhone, isValidEmail, isValidBangladeshPhone } from '@/lib/validation'
 import { db } from '@/lib/db'
 import { getUserRoleFromRequest, getUserIdFromRequest, isAdmin } from '@/lib/utils'
 import { verifyPassword, hashPassword } from '@/lib/auth'
@@ -120,11 +121,19 @@ export async function PUT(
 
     // Basic profile fields
     if (name !== undefined) data.name = name
-    if (email !== undefined) data.email = email
-    if (phone !== undefined) {
-      data.phone = phone
-      // A changed number must be verified again before it can be trusted.
-      if (!isAdmin(role) || requestUserId === id) data.isVerified = false
+    if (email !== undefined || phone !== undefined) {
+      const previous = await db.user.findUnique({ where: { id }, select: { email: true, phone: true } })
+      if (!previous) return NextResponse.json({success:false, error:'User not found'}, {status:404})
+      const nextEmail = email === undefined ? previous.email : normalizeEmail(email)
+      const nextPhone = phone === undefined ? previous.phone : normalizePhone(phone)
+      if ((!nextEmail && !nextPhone) || (nextEmail && !isValidEmail(nextEmail)) || (nextPhone && !isValidBangladeshPhone(nextPhone))) {
+        return NextResponse.json({success:false, error:'Check your email and mobile number'}, {status:400})
+      }
+      if (email !== undefined) data.email = nextEmail
+      if (phone !== undefined) {
+        data.phone = nextPhone
+        if (nextPhone !== normalizePhone(previous.phone)) data.isVerified = false
+      }
     }
     if (avatar !== undefined) data.avatar = avatar
 

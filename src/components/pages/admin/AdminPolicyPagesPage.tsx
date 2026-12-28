@@ -1,6 +1,8 @@
 'use client'
 
-import React, { useEffect, useState, useCallback, useRef } from 'react'
+import { useInitialRequest } from '@/hooks/use-initial-request'
+
+import React, { useState, useCallback, useRef } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -134,7 +136,7 @@ export default function AdminPolicyPagesPage() {
     }
   }, [])
 
-  useEffect(() => { fetchPages() }, [fetchPages])
+  useInitialRequest(fetchPages)
 
   function generateSlug(name: string) {
     return name.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').trim()

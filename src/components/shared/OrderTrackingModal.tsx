@@ -56,10 +56,10 @@ export default function OrderTrackingModal() {
     setLoading(true)
     setSearched(true)
     try {
-      const res = await fetch(`/api/orders/${orderNumber.trim()}`)
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderNumber.trim())}`)
       if (!res.ok) throw new Error('Order not found')
       const data = await res.json()
-      setOrder(data)
+      setOrder(data.data || data)
     } catch {
       setOrder(null)
       toast.error('Order not found. Please check the order number.')

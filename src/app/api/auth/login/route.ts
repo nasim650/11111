@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { mergeCart } from '@/lib/merge-cart'
 import { db } from '@/lib/db'
 import { verifyPassword, generateToken } from '@/lib/auth'
 import { validateLogin, validationError } from '@/lib/validation'
@@ -45,6 +46,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (user.role === 'customer' && body.sessionId) {
+      await db.$transaction(tx => mergeCart(tx,user.id,body.sessionId))
+    }
     const token = await generateToken(user.id, user.sessionVersion)
 
     const { password: _, ...userWithoutPassword } = user

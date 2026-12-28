@@ -1,6 +1,8 @@
 'use client'
 
-import React, { useEffect, useState, useCallback } from 'react'
+import { useInitialRequest } from '@/hooks/use-initial-request'
+
+import React, { useState, useCallback } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -99,7 +101,7 @@ export default function AdminOrdersPage() {
   const fetchOrders = useCallback(async () => {
     try {
       const params = new URLSearchParams()
-      if (statusFilter !== 'all') params.set('status', statusFilter)
+      if (statusFilter !== 'all') params.set('orderStatus', statusFilter)
       params.set('limit', '50')
       const res = await fetch(`/api/orders?${params.toString()}`)
       if (res.ok) {
@@ -148,7 +150,7 @@ export default function AdminOrdersPage() {
     }
   }, [statusFilter])
 
-  useEffect(() => { fetchOrders() }, [fetchOrders])
+  useInitialRequest(fetchOrders)
 
   // ─── Selection helpers ────────────────────────────────────────────────────
 
@@ -371,7 +373,7 @@ export default function AdminOrdersPage() {
                     <TableCell>
                       <div>
                         <p className="text-sm">{order.customerName ?? 'N/A'}</p>
-                        <p className="text-xs text-muted-foreground">{order.customerPhone ?? ''}</p>
+                        <a href={'tel:' + order.customerPhone} className="text-sm text-primary underline" onClick={event=>event.stopPropagation()}>{order.customerPhone}</a>
                       </div>
                     </TableCell>
                     <TableCell>
@@ -595,7 +597,8 @@ export default function AdminOrdersPage() {
                       <CardContent className="p-4">
                         <h4 className="text-sm font-semibold mb-2">Customer Info</h4>
                         <p className="text-sm font-bold">{selectedOrder.customerName ?? 'N/A'}</p>
-                        <p className="text-sm text-primary font-semibold">📞 {selectedOrder.customerPhone ?? ''}</p>
+                        <a href={'tel:' + selectedOrder.customerPhone} className="inline-flex min-h-11 items-center text-primary font-semibold underline">Call {selectedOrder.customerPhone}</a>
+                        {selectedOrder.status === 'pending' && <Button size="sm" className="w-full" disabled={updating} onClick={()=>updateStatus(selectedOrder.id,'confirmed')}>Confirm after phone call</Button>}
                         {smart.altPhone && <p className="text-xs text-muted-foreground">Alt Phone: {smart.altPhone}</p>}
                         <p className="text-xs text-muted-foreground mt-1">{selectedOrder.customerEmail ?? ''}</p>
                       </CardContent>
@@ -609,10 +612,7 @@ export default function AdminOrdersPage() {
                             {smart.label || 'Home'}
                           </Badge>
                         </div>
-                        <p className="font-mono text-foreground font-semibold">{smart.addressDetail}</p>
-                        <p className="text-muted-foreground">
-                          {smart.unionOrArea ? `${smart.unionOrArea}, ` : ''}{smart.upazila}, {smart.district}, {smart.division}
-                        </p>
+                        <p className="text-sm font-medium break-words">{selectedOrder.shippingAddress?.includes('__BDMETA__') ? [smart.addressDetail,smart.unionOrArea,smart.upazila,smart.district,smart.division].filter(Boolean).join(', ') : selectedOrder.shippingAddress}</p>
                         {smart.landmark && <p className="text-amber-700 font-semibold">📍 Landmark: {smart.landmark}</p>}
                         {selectedOrder.note && <p className="text-emerald-700 italic">📝 Note: {selectedOrder.note}</p>}
                         
@@ -630,7 +630,10 @@ export default function AdminOrdersPage() {
                               )
                               const printWin = window.open('', '_blank')
                               if (printWin) {
-                                printWin.document.write(`<pre style="font-family:monospace;font-size:14px;padding:20px;line-height:1.5">${labelText}</pre>`)
+                                const label = printWin.document.createElement('pre')
+                                label.style.whiteSpace='pre-wrap'
+                                label.textContent=labelText
+                                printWin.document.body.appendChild(label)
                                 printWin.document.close()
                                 printWin.print()
                               }

@@ -11,6 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
   // const siteConfig = await prisma.siteConfig.findMany(...)
   
   return {
+    metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://khatikhadyo.com"),
     title: "Khati Khadyo - Authentic Bangladeshi Food Products",
     description: "Premium authentic Bangladeshi food products delivered fresh to your doorstep.",
     keywords: ["Khati Khadyo", "Bangladeshi food", "authentic food", "organic food"],

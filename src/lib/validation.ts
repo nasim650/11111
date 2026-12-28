@@ -7,9 +7,11 @@ export type ValidationResult<T> = {
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,254}$/
-const BD_PHONE_REGEX = /^(?:01\d{9}|\+8801\d{9})$/
-const NAME_REGEX = /^[\p{L}\p{M}\d\s.'()&,+:;!?/_-]+$/u
-const ADDRESS_REGEX = /^[\p{L}\p{M}\d\s.,'()/#&+:;_-]+$/u
+export function asciiDigits(value: string) {
+  return value.replace(/[০-৯]/g, digit => String(digit.charCodeAt(0) - 0x09e6))
+}
+const NAME_REGEX = /^[\p{L}\p{M}\p{N}\s.'()&,+:;!?/_-]+$/u
+const ADDRESS_REGEX = /^[\p{L}\p{M}\p{N}\s.,'’()/#&+:;!?@_।–—\u200c\u200d-]+$/u
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const COUPON_REGEX = /^[A-Z0-9_-]{3,32}$/
 
@@ -21,13 +23,14 @@ export function normalizeEmail(value: unknown): string | null {
 
 export function normalizePhone(value: unknown): string | null {
   if (typeof value !== 'string') return null
-  let phone = value.trim().replace(/[\s-]/g, '')
+  let phone = asciiDigits(value).trim().replace(/[\s-]/g, '')
   if (!phone) return null
   if (phone.startsWith('+880')) {
     phone = '0' + phone.slice(4)
   } else if (phone.startsWith('880')) {
     phone = '0' + phone.slice(3)
   }
+  if (/^1[3-9]\d{8}$/.test(phone)) phone = '0' + phone
   return phone || null
 }
 
@@ -55,7 +58,7 @@ export function parseIdentifier(value: unknown): {
   }
 
   const phone = normalizePhone(raw)
-  if (phone && /^01\d{9}$/.test(phone)) {
+  if (phone && /^01[3-9]\d{8}$/.test(phone)) {
     return { type: 'phone', value: phone }
   }
 
@@ -74,7 +77,7 @@ export function isValidEmail(value: string): boolean {
 
 export function isValidBangladeshPhone(value: string): boolean {
   const normalized = normalizePhone(value)
-  return normalized ? /^01\d{9}$/.test(normalized) : false
+  return normalized ? /^01[3-9]\d{8}$/.test(normalized) : false
 }
 
 export function validateStrongPassword(password: unknown): string | null {
@@ -164,6 +167,8 @@ export function validateRegistration(body: Record<string, unknown>): ValidationR
   const password = typeof body.password === 'string' ? body.password : ''
   const confirmPassword = body.confirmPassword
 
+  if (!name || name.length < 2) errors.name = 'Enter your full name'
+  if (!phone) errors.phone = 'A mobile number is required for registration'
   if (body.name && !name) errors.name = 'Name contains invalid characters or is too long'
   const passwordError = validateStrongPassword(password)
   if (passwordError) errors.password = passwordError
@@ -252,7 +257,7 @@ export function validateCheckout(body: Record<string, unknown>): ValidationResul
   const guestName = cleanText(body.guestName, 80)
   const guestPhone = normalizePhone(body.guestPhone)
   const guestEmail = normalizeEmail(body.guestEmail)
-  const guestAddress = cleanText(body.guestAddress, 240, true)
+  const guestAddress = cleanText(body.guestAddress, 500, true)
   const paymentMethod = cleanText(body.paymentMethod || 'cod', 40)
   const shippingMethod = cleanOptionalText(body.shippingMethod, 40)
   const orderNote = cleanOptionalText(body.orderNote, 500, true)
@@ -327,14 +332,14 @@ export function validateAddressParts(body: Record<string, unknown>): ValidationR
   const address = cleanText(body.address ?? body.guestAddress, 240, true)
   const city = cleanText(body.city, 80)
   const district = cleanOptionalText(body.district, 80)
-  const postalCode = cleanOptionalText(body.postalCode, 20, true)
+  const postalCode = typeof body.postalCode === 'string' ? asciiDigits(body.postalCode.trim()) || null : null
 
   if (!name) errors.name = 'Name is required'
   if (!phone || !isValidBangladeshPhone(phone)) errors.phone = 'Valid Bangladesh phone is required'
   if (!address) errors.address = 'Address is required and must be 240 characters or fewer'
   if (!city) errors.city = 'City is required'
   if (body.district && !district) errors.district = 'District contains invalid characters'
-  if (body.postalCode && !postalCode) errors.postalCode = 'Postal code contains invalid characters'
+  if (body.postalCode && (!postalCode || !/^\d{4}$/.test(postalCode))) errors.postalCode = 'Postal code contains invalid characters'
 
   if (Object.keys(errors).length > 0) return { ok: false, errors }
   return { ok: true, data: { name: name!, phone: phone!, address: address!, city: city!, district, postalCode } }

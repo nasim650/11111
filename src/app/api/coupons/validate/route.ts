@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
 
     let discount = 0
     if (coupon.type === 'percentage') {
-      discount = amount * (coupon.value / 100)
+      discount = Math.round(amount * coupon.value / 100)
       if (coupon.maxDiscount && discount > coupon.maxDiscount) {
         discount = coupon.maxDiscount
       }

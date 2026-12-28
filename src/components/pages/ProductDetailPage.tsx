@@ -295,14 +295,12 @@ export default function ProductDetailPage() {
     recentlyViewed,
   } = useAppStore()
 
-  const [product, setProduct] = useState<ProductDetail | null>(null)
+  const productId = String(pageParams?.id || '')
   const [relatedProducts, setRelatedProducts] = useState<RelatedProduct[]>([])
   const [alsoViewedProducts, setAlsoViewedProducts] = useState<RelatedProduct[]>([])
   const [frequentlyBoughtTogether, setFrequentlyBoughtTogether] = useState<RelatedProduct[]>([])
-  const [selectedBundleItems, setSelectedBundleItems] = useState<Set<string>>(new Set())
+  const [selectedBundleItems, setSelectedBundleItems] = useState(() => new Set([productId]))
   const [recentlyViewedProducts, setRecentlyViewedProducts] = useState<RelatedProduct[]>([])
-  const [reviews, setReviews] = useState<Review[]>([])
-  const [loading, setLoading] = useState(true)
   const [selectedImage, setSelectedImage] = useState(0)
   const [quantity, setQuantity] = useState(1)
   const [adding, setAdding] = useState(false)
@@ -327,8 +325,6 @@ export default function ProductDetailPage() {
 
   const mainCtaRef = useRef<HTMLDivElement>(null)
   const reviewsRef = useRef<HTMLDivElement>(null)
-  const productId = String(pageParams?.id || '')
-
   // Sticky bar visibility on mobile
   useEffect(() => {
     const handleScroll = () => {
@@ -350,7 +346,7 @@ export default function ProductDetailPage() {
     enabled: Boolean(productId),
     queryFn: async () => {
       const [productResponse, reviewsData] = await Promise.all([
-        fetch(`/api/products/${productId}`).then((r) => r.json()),
+        fetch(`/api/products/${productId}`).then((r) => r.ok ? r.json() : null),
         fetch(`/api/reviews?productId=${productId}`).then((r) => r.json()).catch(() => []),
       ])
       return {
@@ -360,30 +356,14 @@ export default function ProductDetailPage() {
     },
   })
 
-  // Reset view state when navigating to a different product.
-  useEffect(() => {
-    if (!productId) return
-    setSelectedImage(0)
-    setQuantity(1)
-    setShowVideo(false)
-    setLoading(true)
-  }, [productId])
+  const product = productQuery.data?.product
+  const reviews = productQuery.data?.reviews ?? []
+  const loading = productQuery.isLoading
 
   useEffect(() => {
-    if (productQuery.isError) {
-      setProduct(null)
-      setLoading(false)
-      return
-    }
-    const data = productQuery.data
-    if (!data) return // still pending for the current key
-
-    const productData = data.product
-    setProduct(productData)
-    setReviews(data.reviews)
-    if (productData?.id) addRecentlyViewed(productData.id)
-    setLoading(false)
+    const productData = product
     if (!productData?.id) return
+    addRecentlyViewed(productData.id)
 
     // ── Cross-category recommendations ──
     // "Customers Also Viewed" uses same-category products.
@@ -443,15 +423,7 @@ export default function ProductDetailPage() {
         setFrequentlyBoughtTogether(prods.slice(0, 3))
       })
       .catch(() => {})
-  }, [productQuery.data, productQuery.isError, addRecentlyViewed])
-
-  // Reset Frequently-Bought-Together selection whenever the product changes.
-  // The current product is always pre-selected and cannot be removed.
-  useEffect(() => {
-    if (product?.id) {
-      setSelectedBundleItems(new Set([product.id]))
-    }
-  }, [product?.id])
+  }, [product, addRecentlyViewed])
 
   // Fetch recently viewed products
   useEffect(() => {
@@ -611,8 +583,8 @@ export default function ProductDetailPage() {
   const avgRating = reviews.length > 0
     ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
     : 0
-  const freeShippingThreshold = siteConfig?.freeShippingThreshold || 1500
-  const shippingCharge = siteConfig?.shippingCharge || 60
+  const freeShippingThreshold = siteConfig?.freeShippingThreshold ?? 500
+  const shippingCharge = siteConfig?.shippingCharge ?? 60
   const cartTotal = effectivePrice * quantity
   const freeShippingProgress = Math.min(100, (cartTotal / freeShippingThreshold) * 100)
   const isFreeShipping = cartTotal >= freeShippingThreshold
@@ -699,9 +671,13 @@ export default function ProductDetailPage() {
     }
   }
 
-  const handleBuyNow = async () => {
-    await handleAddToCart()
-    navigate('checkout')
+  const handleBuyNow = () => {
+    if (!inStock) return
+    useAppStore.getState().buyNow({
+      productId:product.id, productName:product.name, price:product.price,
+      discountPrice:product.discountPrice, quantity, unit:product.unit,
+      image:images[0]?.url||'/placeholder.png',stock:product.stock,
+    })
   }
 
   const handleWishlist = async () => {
@@ -813,8 +789,7 @@ export default function ProductDetailPage() {
       toast.success('Review submitted successfully!')
       setReviewComment('')
       setReviewRating(5)
-      const reviewsData = await fetch(`/api/reviews?productId=${product.id}`).then((r) => r.json())
-      setReviews(extractItems<Review>(reviewsData))
+      await productQuery.refetch()
     } catch {
       toast.error('Failed to submit review')
     } finally {

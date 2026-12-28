@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import Image from 'next/image'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import {
   SlidersHorizontal, Grid3X3, List, ChevronRight, ChevronLeft, ChevronDown,
   X, Home, Search, Package, ShoppingBag, Leaf, Mic, Star, StarHalf,
@@ -120,19 +120,13 @@ export default function ProductsPage() {
   const { navigate, pageParams, searchQuery, setSearchQuery, selectedCategory, setSelectedCategory } = useAppStore()
 
   // ── State ──
-  const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<Category[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [page, setPage] = useState(1)
-  const [totalProducts, setTotalProducts] = useState(0)
-  const [hasMore, setHasMore] = useState(true)
 
   // Filters
-  const [sort, setSort] = useState('relevance')
+  const [sort, setSort] = useState(String(pageParams.sort || 'relevance'))
   const [priceRange, setPriceRange] = useState<[number, number]>([0, 5000])
   const [appliedPriceRange, setAppliedPriceRange] = useState<[number, number]>([0, 5000])
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([])
+  const [selectedCategories, setSelectedCategories] = useState<string[]>(pageParams.category ? [String(pageParams.category)] : [])
   const [selectedSubcategories, setSelectedSubcategories] = useState<string[]>([])
   const [selectedOrigins, setSelectedOrigins] = useState<string[]>([])
   const [minRating, setMinRating] = useState(0)
@@ -143,9 +137,15 @@ export default function ProductsPage() {
   const [filterOpen, setFilterOpen] = useState(false)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [gridCols, setGridCols] = useState<2 | 3 | 4>(3)
-  const [searchInput, setSearchInput] = useState('')
+  const [searchInput, setSearchInput] = useState(String(pageParams.search || searchQuery || ''))
   const [showSuggestions, setShowSuggestions] = useState(false)
-  const [recentSearches, setRecentSearches] = useState<string[]>([])
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return []
+    try {
+      const recent = JSON.parse(localStorage.getItem('kk_recent_searches') || '[]')
+      return Array.isArray(recent) ? recent.filter(item => typeof item === 'string') : []
+    } catch { return [] }
+  })
 
   // Collapsible filter sections
   const [categoryOpen, setCategoryOpen] = useState(true)
@@ -161,28 +161,14 @@ export default function ProductsPage() {
   const searchInputRef = useRef<HTMLInputElement>(null)
   const suggestionsRef = useRef<HTMLDivElement>(null)
 
-  // ── Initialize from page params ──
   useEffect(() => {
-    if (pageParams?.category) {
-      setSelectedCategories([String(pageParams.category)])
-      setSelectedCategory(String(pageParams.category))
-    }
-    if (pageParams?.sort) {
-      setSort(String(pageParams.sort))
-    }
-    if (pageParams?.search || searchQuery) {
-      const q = String(pageParams.search || searchQuery)
-      setSearchInput(q)
-      setSearchQuery(q)
-    }
-  }, [pageParams, searchQuery, setSearchQuery, setSelectedCategory])
+    if (pageParams.category) setSelectedCategory(String(pageParams.category))
+    if (pageParams.search) setSearchQuery(String(pageParams.search))
+  }, [pageParams.category, pageParams.search, setSelectedCategory, setSearchQuery])
 
-  // ── Load recent searches from localStorage ──
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('kk_recent_searches')
-      if (saved) setRecentSearches(JSON.parse(saved))
-    } catch { /* ignore */ }
+  useEffect(() => () => {
+    if (priceDebounceRef.current) clearTimeout(priceDebounceRef.current)
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
   }, [])
 
   // ── Load categories with subcategories ──
@@ -202,7 +188,6 @@ export default function ProductsPage() {
     if (priceDebounceRef.current) clearTimeout(priceDebounceRef.current)
     priceDebounceRef.current = setTimeout(() => {
       setAppliedPriceRange(val as [number, number])
-      setPage(1)
     }, 500)
   }, [])
 
@@ -212,7 +197,6 @@ export default function ProductsPage() {
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current)
     searchDebounceRef.current = setTimeout(() => {
       setSearchQuery(val)
-      setPage(1)
     }, 300)
   }, [setSearchQuery])
 
@@ -239,7 +223,6 @@ export default function ProductsPage() {
     }
     setSearchQuery(searchInput)
     setShowSuggestions(false)
-    setPage(1)
   }, [searchInput, setSearchQuery, saveRecentSearch])
 
   // ── Clear search ──
@@ -247,7 +230,6 @@ export default function ProductsPage() {
     setSearchInput('')
     setSearchQuery('')
     setShowSuggestions(false)
-    setPage(1)
   }, [setSearchQuery])
 
   // ── Toggle category ──
@@ -257,23 +239,19 @@ export default function ProductsPage() {
       return [...prev, slug]
     })
     setSelectedSubcategories([]) // Clear subcategories when category changes
-    setPage(1)
   }, [])
 
   // ── Category chip navigation (quick switching) ──
   const handleCategoryChipClick = useCallback((slug: string | null) => {
     if (slug) {
       // Navigate to products page with the selected category.
-      // The pageParams effect (below) will sync selectedCategories state.
       navigate('products', { category: slug })
-      setPage(1)
     } else {
       // "All" chip — clear category filter and navigate without a category param.
       setSelectedCategories([])
       setSelectedSubcategories([])
       setSelectedCategory('')
       navigate('products', {})
-      setPage(1)
     }
   }, [navigate, setSelectedCategory])
 
@@ -282,7 +260,6 @@ export default function ProductsPage() {
     setSelectedSubcategories((prev) =>
       prev.includes(slug) ? prev.filter((s) => s !== slug) : [...prev, slug]
     )
-    setPage(1)
   }, [])
 
   // ── Toggle origin ──
@@ -290,19 +267,16 @@ export default function ProductsPage() {
     setSelectedOrigins((prev) =>
       prev.includes(origin) ? prev.filter((o) => o !== origin) : [...prev, origin]
     )
-    setPage(1)
   }, [])
 
   // ── Set rating ──
   const handleSetRating = useCallback((rating: number) => {
     setMinRating((prev) => prev === rating ? 0 : rating)
-    setPage(1)
   }, [])
 
   // ── Set discount ──
   const handleSetDiscount = useCallback((discount: number) => {
     setMinDiscount((prev) => prev === discount ? 0 : discount)
-    setPage(1)
   }, [])
 
   // ── Clear all filters ──
@@ -319,7 +293,6 @@ export default function ProductsPage() {
     setSearchQuery('')
     setSearchInput('')
     setSelectedCategory('')
-    setPage(1)
   }, [setSearchQuery, setSelectedCategory])
 
   // ── Active filter count ──
@@ -352,24 +325,24 @@ export default function ProductsPage() {
       chips.push({
         key: 'price',
         label: `৳${appliedPriceRange[0]} – ৳${appliedPriceRange[1]}`,
-        onRemove: () => { setPriceRange([0, 5000]); setAppliedPriceRange([0, 5000]); setPage(1) },
+        onRemove: () => { setPriceRange([0, 5000]); setAppliedPriceRange([0, 5000]) },
       })
     }
     if (minRating > 0) {
       chips.push({
         key: 'rating',
         label: `${minRating}+ Stars`,
-        onRemove: () => { setMinRating(0); setPage(1) },
+        onRemove: () => { setMinRating(0) },
       })
     }
     selectedOrigins.forEach((origin) => {
       chips.push({ key: `origin-${origin}`, label: origin, onRemove: () => toggleOrigin(origin) })
     })
     if (inStockOnly) {
-      chips.push({ key: 'instock', label: 'In Stock Only', onRemove: () => { setInStockOnly(false); setPage(1) } })
+      chips.push({ key: 'instock', label: 'In Stock Only', onRemove: () => { setInStockOnly(false) } })
     }
     if (minDiscount > 0) {
-      chips.push({ key: 'discount', label: `${minDiscount}%+ Off`, onRemove: () => { setMinDiscount(0); setPage(1) } })
+      chips.push({ key: 'discount', label: `${minDiscount}%+ Off`, onRemove: () => { setMinDiscount(0) } })
     }
     if (searchQuery) {
       chips.push({ key: 'search', label: `"${searchQuery}"`, onRemove: clearSearch })
@@ -433,57 +406,26 @@ export default function ProductsPage() {
     searchQuery, minRating, selectedOrigins, inStockOnly, minDiscount,
   }), [sort, selectedCategories, selectedSubcategories, appliedPriceRange, searchQuery, minRating, selectedOrigins, inStockOnly, minDiscount])
 
-  const productsQuery = useQuery({
+  const productsQuery = useInfiniteQuery({
     queryKey: ['products', 'list', filterKey],
-    queryFn: async () => {
-      const res = await fetch(`/api/products?${buildProductsParams(1)}`)
+    initialPageParam: 1,
+    queryFn: async ({pageParam,signal}) => {
+      const res = await fetch('/api/products?' + buildProductsParams(pageParam), {signal})
       if (!res.ok) throw new Error('Failed to load products')
       const data = await res.json()
       return { prods: extractItems<Product>(data), pagination: extractPagination(data) }
     },
+    getNextPageParam: (last, pages) =>
+      pages.length < last.pagination.totalPages ? pages.length + 1 : undefined,
   })
-
-  useEffect(() => {
-    if (productsQuery.isError) {
-      setProducts([])
-      setLoading(false)
-      return
-    }
-    if (!productsQuery.data) {
-      setLoading(true)
-      return
-    }
-    setProducts(productsQuery.data.prods)
-    setTotalProducts(productsQuery.data.pagination.total || 0)
-    setHasMore(1 < (productsQuery.data.pagination.totalPages || 1))
-    setLoading(false)
-  }, [productsQuery.data, productsQuery.isError])
-
-  // ── Load more (manual append; the first page is owned by the query) ──
-  const loadMore = useCallback(async (pageNum: number) => {
-    setLoadingMore(true)
-    try {
-      const res = await fetch(`/api/products?${buildProductsParams(pageNum)}`)
-      if (!res.ok) throw new Error('Failed to load products')
-      const data = await res.json()
-      const prods = extractItems<Product>(data)
-      const pagination = extractPagination(data)
-      setProducts((prev) => [...prev, ...prods])
-      setTotalProducts(pagination.total || 0)
-      setHasMore(pageNum < (pagination.totalPages || 1))
-    } catch (error) {
-      console.error('Failed to load products:', error)
-    } finally {
-      setLoadingMore(false)
-    }
-  }, [buildProductsParams])
-
-  // ── Load more ──
-  const handleLoadMore = useCallback(() => {
-    const nextPage = page + 1
-    setPage(nextPage)
-    loadMore(nextPage)
-  }, [page, loadMore])
+  const products = productsQuery.data?.pages.flatMap(page => page.prods) ?? []
+  const totalProducts = productsQuery.data?.pages[0]?.pagination.total ?? 0
+  const loading = productsQuery.isLoading
+  const loadingMore = productsQuery.isFetchingNextPage
+  const hasMore = productsQuery.hasNextPage
+  const handleLoadMore = () => {
+    if (hasMore && !loadingMore) void productsQuery.fetchNextPage()
+  }
 
   // ── Close suggestions on outside click ──
   useEffect(() => {
@@ -515,7 +457,7 @@ export default function ProductsPage() {
   }, [categories, selectedCategories])
 
   // ── Filter Sidebar Content ──
-  const FilterContent = () => (
+  const filterContent = (
     <div className="space-y-1">
       {/* Category Filter */}
       <Collapsible open={categoryOpen} onOpenChange={setCategoryOpen}>
@@ -716,7 +658,7 @@ export default function ProductsPage() {
         </span>
         <Switch
           checked={inStockOnly}
-          onCheckedChange={(checked) => { setInStockOnly(checked); setPage(1) }}
+          onCheckedChange={(checked) => { setInStockOnly(checked) }}
           className="data-[state=checked]:bg-emerald-600"
         />
       </div>
@@ -1045,7 +987,7 @@ export default function ProductsPage() {
                   </Badge>
                 )}
               </h2>
-              <FilterContent />
+              {filterContent}
             </div>
           </motion.aside>
 
@@ -1081,7 +1023,7 @@ export default function ProductsPage() {
                       <SheetDescription className="sr-only">Filter products by various criteria</SheetDescription>
                     </SheetHeader>
                     <div className="mt-4">
-                      <FilterContent />
+                      {filterContent}
                     </div>
                   </SheetContent>
                 </Sheet>
@@ -1155,7 +1097,7 @@ export default function ProductsPage() {
                 )}
 
                 {/* Sort dropdown — emerald accent on focus / open */}
-                <Select value={sort} onValueChange={(val) => { setSort(val); setPage(1) }}>
+                <Select value={sort} onValueChange={(val) => { setSort(val) }}>
                   <SelectTrigger className="w-[180px] rounded-lg border-emerald-200 dark:border-emerald-800/60 data-[state=open]:border-emerald-500 data-[state=open]:ring-2 data-[state=open]:ring-emerald-500/20 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20">
                     <ArrowUpDown className="h-4 w-4 mr-2 text-emerald-600" />
                     <SelectValue />

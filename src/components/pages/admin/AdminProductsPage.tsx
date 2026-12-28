@@ -1,6 +1,8 @@
 'use client'
 
-import React, { useEffect, useState, useCallback } from 'react'
+import { useInitialRequest } from '@/hooks/use-initial-request'
+
+import React, { useState, useCallback } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -182,13 +184,9 @@ export default function AdminProductsPage() {
     }
   }, [])
 
-  useEffect(() => {
-    fetchCategories()
-  }, [fetchCategories])
+  useInitialRequest(fetchCategories)
 
-  useEffect(() => {
-    fetchProducts()
-  }, [fetchProducts])
+  useInitialRequest(fetchProducts)
 
   function generateSlug(name: string): string {
     return name

@@ -314,7 +314,10 @@ export default function ProductCard({ product }: ProductCardProps) {
               onClick={(e) => {
                 e.stopPropagation()
                 if (!outOfStock && !loading) {
-                  handleAddToCart(e).then(() => navigate('checkout'))
+                  useAppStore.getState().buyNow({
+                    productId:product.id, productName:product.name, price:pVal, discountPrice:dpVal,
+                    quantity:1, unit:product.unit, image:imageUrl||'/placeholder.png', stock,
+                  })
                 }
               }}
             >

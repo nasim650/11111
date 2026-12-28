@@ -1,6 +1,8 @@
 'use client'
 
-import React, { useEffect, useState, useCallback } from 'react'
+import { useInitialRequest } from '@/hooks/use-initial-request'
+
+import React, { useState, useCallback } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -62,7 +64,7 @@ export default function AdminCustomersPage() {
     }
   }, [search])
 
-  useEffect(() => { fetchCustomers() }, [fetchCustomers])
+  useInitialRequest(fetchCustomers)
 
   function openDetail(c: Customer) {
     setSelectedCustomer(c)

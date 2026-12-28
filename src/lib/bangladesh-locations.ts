@@ -22,7 +22,7 @@ export const BD_DISTRICTS_BY_DIVISION: Record<string, string[]> = {
   ],
   Chattogram: [
     'Chattogram', 'Comilla', "Cox's Bazar", 'Feni', 'Khagrachhari', 'Lakshmipur',
-    'Noakhali', 'Rangamati', 'Brahmanbaria', 'Chandpur'
+    'Noakhali', 'Rangamati', 'Brahmanbaria', 'Chandpur', 'Bandarban'
   ],
   Rajshahi: [
     'Rajshahi', 'Bogra', 'Joypurhat', 'Naogaon', 'Natore', 'Nawabganj', 'Pabna', 'Sirajganj'
@@ -50,7 +50,7 @@ export const BD_DISTRICTS_BY_DIVISION: Record<string, string[]> = {
   ],
   'Chattogram Division': [
     'Chattogram', 'Comilla', "Cox's Bazar", 'Feni', 'Khagrachhari', 'Lakshmipur',
-    'Noakhali', 'Rangamati', 'Brahmanbaria', 'Chandpur'
+    'Noakhali', 'Rangamati', 'Brahmanbaria', 'Chandpur', 'Bandarban'
   ],
   'Rajshahi Division': [
     'Rajshahi', 'Bogra', 'Joypurhat', 'Naogaon', 'Natore', 'Nawabganj', 'Pabna', 'Sirajganj'

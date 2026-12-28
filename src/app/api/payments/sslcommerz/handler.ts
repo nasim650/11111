@@ -18,7 +18,7 @@ function redirectFor(request: NextRequest, orderId: string, status: string) {
   const url = new URL('/', baseUrl)
   url.searchParams.set('payment', status)
   url.searchParams.set('orderId', orderId)
-  return NextResponse.redirect(url)
+  return NextResponse.redirect(url,303)
 }
 
 function statusFor(kind: CallbackKind, payloadStatus: string | undefined) {

@@ -1,8 +1,8 @@
 import crypto from 'crypto'
 import { db } from '@/lib/db'
-import { normalizePhone } from '@/lib/validation'
+import { asciiDigits, normalizePhone, isValidBangladeshPhone } from '@/lib/validation'
 
-export type OtpPurpose = 'password_reset' | 'phone_verification'
+export type OtpPurpose = 'password_reset' | 'phone_verification' | 'signup'
 
 const OTP_TTL_MS = 5 * 60 * 1000
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000
@@ -23,8 +23,12 @@ function getOtpSecret(): string {
   return secret
 }
 
-export function ensureOtpDeliveryConfigured(): void {
+export function ensureOtpDeliveryConfigured(identifier = ''): void {
   getOtpSecret()
+  if (identifier.includes('@')) {
+    if (!process.env.EMAIL_GATEWAY_URL) throw new OtpDeliveryUnavailableError('Email delivery is not configured')
+    return
+  }
   if (!process.env.SMS_GATEWAY_URL) {
     throw new OtpDeliveryUnavailableError('SMS OTP delivery has not been configured')
   }
@@ -50,17 +54,18 @@ function createCode(): string {
 
 export function parseOtpPhone(value: unknown): string | null {
   const phone = normalizePhone(value)
-  return phone && /^01\d{9}$/.test(phone) ? phone : null
+  return phone && isValidBangladeshPhone(phone) ? phone : null
 }
 
-async function deliverSmsOtp(phone: string, purpose: OtpPurpose, code: string): Promise<void> {
-  const endpoint = process.env.SMS_GATEWAY_URL
+async function deliverOtp(phone: string, purpose: OtpPurpose, code: string): Promise<void> {
+  const email = phone.includes('@')
+  const endpoint = email ? process.env.EMAIL_GATEWAY_URL : process.env.SMS_GATEWAY_URL
   if (!endpoint) {
     throw new OtpDeliveryUnavailableError('SMS OTP delivery has not been configured')
   }
 
-  const token = process.env.SMS_GATEWAY_TOKEN
-  const sender = process.env.SMS_SENDER_ID
+  const token = email ? process.env.EMAIL_GATEWAY_TOKEN : process.env.SMS_GATEWAY_TOKEN
+  const sender = email ? process.env.EMAIL_FROM : process.env.SMS_SENDER_ID
   const action = purpose === 'password_reset' ? 'reset your password' : 'verify your phone number'
   let response: Response
   try {
@@ -73,13 +78,14 @@ async function deliverSmsOtp(phone: string, purpose: OtpPurpose, code: string): 
       // Generic JSON adapter contract for the chosen Bangladesh SMS provider.
       // Do not log this payload: it includes the one-time code.
       body: JSON.stringify({
+        ...(email ? {subject:'Khati Khadyo password reset'} : {}),
         to: phone,
         from: sender,
         message: `Your Khati Khadyo code to ${action} is ${code}. It expires in 5 minutes. Do not share this code.`,
       }),
     })
   } catch {
-    throw new OtpDeliveryUnavailableError('Unable to reach the SMS service right now')
+    throw new OtpDeliveryUnavailableError('Unable to reach the delivery service right now')
   }
 
   if (!response.ok) {
@@ -89,7 +95,7 @@ async function deliverSmsOtp(phone: string, purpose: OtpPurpose, code: string): 
 
 export async function issueOtp(phone: string, purpose: OtpPurpose): Promise<{ expiresInSeconds: number }> {
   // Validate configuration before invalidating a previously sent code.
-  ensureOtpDeliveryConfigured()
+  ensureOtpDeliveryConfigured(phone)
 
   const now = new Date()
 
@@ -129,7 +135,7 @@ export async function issueOtp(phone: string, purpose: OtpPurpose): Promise<{ ex
   })
 
   try {
-    await deliverSmsOtp(phone, purpose, code)
+    await deliverOtp(phone, purpose, code)
   } catch (error) {
     // A code that was never delivered must not be valid.
     await db.otpChallenge.update({ where: { id: challenge.id }, data: { consumedAt: new Date() } })
@@ -140,6 +146,7 @@ export async function issueOtp(phone: string, purpose: OtpPurpose): Promise<{ ex
 }
 
 export async function verifyOtp(phone: string, purpose: OtpPurpose, code: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (typeof code === 'string') code = asciiDigits(code.trim())
   if (typeof code !== 'string' || !/^\d{6}$/.test(code)) {
     return { ok: false, error: 'Enter the 6-digit code' }
   }

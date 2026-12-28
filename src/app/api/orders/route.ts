@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { receiptSecret, receiptFields, orderResponse, publicOrder } from '@/lib/guest-order'
+import { orderAddress } from '@/lib/checkout-address'
+import { shippingSettings } from '@/lib/shipping'
 import { db } from '@/lib/db'
 import { getUserRoleFromRequest, getUserIdFromRequest, getUserFromRequest, isAdmin, getPaginationParams, paginatedResponse, generateOrderNumber } from '@/lib/utils'
 import { validateCheckout, validationError } from '@/lib/validation'
@@ -48,7 +51,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: paginatedResponse(orders, total, page, limit),
+      data: paginatedResponse(orders.map(publicOrder), total, page, limit),
     })
   } catch (error) {
     console.error('Get orders error:', error)
@@ -61,11 +64,14 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   let clientRequestId: string | null = null
+  let owner: string|null = null
+  let secret = ''
   try {
     const body = await request.json()
     if (typeof body.clientRequestId === 'string' && body.clientRequestId.length > 0 && body.clientRequestId.length <= 64) {
       clientRequestId = body.clientRequestId
     }
+    secret = receiptSecret(body.receiptSecret)
     const validated = validateCheckout(body)
     if (!validated.ok) {
       return NextResponse.json(
@@ -97,12 +103,13 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    owner = userId
     // Idempotency: a retried/double-clicked submission carrying the same
     // clientRequestId returns the order created by the first attempt.
     if (clientRequestId) {
       const existingOrder = await db.order.findUnique({ where: { clientRequestId } })
       if (existingOrder) {
-        return NextResponse.json({ success: true, data: existingOrder, deduplicated: true })
+        return orderResponse(request,existingOrder,owner,secret,true)
       }
     }
 
@@ -118,7 +125,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Get address if addressId provided
-    let shippingAddress: Record<string, unknown> | null = null
+    let shippingAddress: {name:string,phone:string,address:string} | null = null
     if (addressId && userId) {
       const address = await db.address.findFirst({ where: { id: addressId, userId } })
       if (!address) {
@@ -127,14 +134,7 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         )
       }
-      shippingAddress = {
-        name: address.name,
-        phone: address.phone,
-        address: address.address,
-        city: address.city,
-        district: address.district,
-        postalCode: address.postalCode,
-      }
+      shippingAddress = { name:address.name, phone:address.phone, address:orderAddress(address) }
     }
 
     // Verify prices server-side
@@ -207,8 +207,11 @@ export async function POST(request: NextRequest) {
 
     // Canonical site-config keys (same ones the cart endpoints read) with
     // defaults matching the seeded values: free delivery over ৳500, ৳60 charge.
-    const freeShippingThreshold = Number(shippingConfig.free_delivery_min) || 500
-    const standardDeliveryCharge = Number(shippingConfig.delivery_charge) || 60
+    if ((paymentMethod === 'cod' && (shippingConfig.cod_enabled ?? shippingConfig.enableCod) === 'false') ||
+        (paymentMethod === 'online' && shippingConfig.enableOnlinePayment !== 'true')) {
+      return NextResponse.json({success:false,error:'Payment method unavailable'}, {status:400})
+    }
+    const {freeShippingThreshold,shippingCharge:standardDeliveryCharge} = shippingSettings(shippingConfig)
     const expressDeliveryCharge = Number(shippingConfig.express_delivery_charge) || 120
 
     let deliveryCharge = standardDeliveryCharge
@@ -302,6 +305,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    if (typeof body.expectedTotal === 'number' && Math.abs(body.expectedTotal-totalAmount)>0.01) {
+      return NextResponse.json({success:false,error:'Order total changed. Refresh your cart.'},{status:409})
+    }
     const orderNumber = generateOrderNumber()
     const invoiceNumber = `INV-${orderNumber}`
 
@@ -342,11 +348,12 @@ export async function POST(request: NextRequest) {
           orderNumber,
           invoiceNumber,
           clientRequestId,
+          ...(!userId ? receiptFields(secret) : {}),
           userId: userId || null,
-          guestName: guestName || (shippingAddress?.name as string) || null,
-          guestPhone: guestPhone || (shippingAddress?.phone as string) || null,
+          guestName: shippingAddress?.name || guestName,
+          guestPhone: shippingAddress?.phone || guestPhone,
           guestEmail,
-          guestAddress: guestAddress || (shippingAddress ? `${(shippingAddress as Record<string, string>).address}, ${(shippingAddress as Record<string, string>).city}` : null),
+          guestAddress: shippingAddress?.address || guestAddress,
           totalAmount,
           discountAmount,
           loyaltyDiscountAmount: loyaltyDiscount,
@@ -387,9 +394,9 @@ export async function POST(request: NextRequest) {
         })
       }
 
-      // Clear cart for this user after order
-      if (userId) {
-        await tx.cartItem.deleteMany({ where: { userId } })
+      // A single-product purchase must leave the cart intact.
+      if (userId && body.buyNow !== true && paymentMethod === 'cod') {
+        await tx.cartItem.deleteMany({ where: { userId, productId: {in:productIds} } })
       }
 
       // Create delivery label
@@ -449,7 +456,7 @@ export async function POST(request: NextRequest) {
     // Stock changed inside the transaction — bust cached product reads.
     await invalidateCacheByPrefix(['product'], ['products'])
 
-    return NextResponse.json({ success: true, data: order }, { status: 201 })
+    return orderResponse(request,order,userId,secret)
   } catch (error) {
     // Concurrent double-submit with the same idempotency key: the unique
     // constraint rejected the second insert — return the first order.
@@ -462,7 +469,7 @@ export async function POST(request: NextRequest) {
     ) {
       const existingOrder = await db.order.findUnique({ where: { clientRequestId } })
       if (existingOrder) {
-        return NextResponse.json({ success: true, data: existingOrder, deduplicated: true })
+        return orderResponse(request,existingOrder,owner,secret,true)
       }
     }
     console.error('Create order error:', error)

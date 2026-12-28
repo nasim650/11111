@@ -1,6 +1,9 @@
 'use client'
 
-import React, { useEffect, useState, useCallback } from 'react'
+import { useInitialRequest } from '@/hooks/use-initial-request'
+import { shippingSettings } from '@/lib/shipping'
+
+import React, { useState, useCallback } from 'react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -122,7 +125,7 @@ const defaultConfig: SiteConfig = {
   email: '',
   address: '',
   socialLinks: { facebook: '', instagram: '', twitter: '', youtube: '' },
-  freeShippingThreshold: 1500,
+  freeShippingThreshold: 500,
   shippingCharge: 60,
   taxRate: 0,
   enableCod: true,
@@ -213,10 +216,9 @@ export default function AdminSettingsPage() {
           email: mapped.email || defaultConfig.email,
           address: mapped.address || defaultConfig.address,
           whatsapp: mapped.whatsapp || defaultConfig.whatsapp,
-          freeShippingThreshold: Number(mapped.freeShippingThreshold) || defaultConfig.freeShippingThreshold,
-          shippingCharge: Number(mapped.shippingCharge) || defaultConfig.shippingCharge,
+          ...shippingSettings(mapped),
           taxRate: Number(mapped.taxRate) || defaultConfig.taxRate,
-          enableCod: mapped.enableCod === 'true' || defaultConfig.enableCod,
+          enableCod: (mapped.cod_enabled ?? mapped.enableCod) !== 'false',
           enableOnlinePayment: mapped.enableOnlinePayment === 'true' || defaultConfig.enableOnlinePayment,
           minOrderAmount: Number(mapped.minOrderAmount) || defaultConfig.minOrderAmount,
           returnWindowDays: Number(mapped.returnWindowDays) || defaultConfig.returnWindowDays,
@@ -266,7 +268,7 @@ export default function AdminSettingsPage() {
     }
   }, [])
 
-  useEffect(() => { fetchConfig() }, [fetchConfig])
+  useInitialRequest(fetchConfig)
 
   function validateConfig(): boolean {
     const newErrors: FormErrors = {}
@@ -309,10 +311,10 @@ export default function AdminSettingsPage() {
         { key: 'metaDescription', value: config.metaDescription || '', type: 'text', group: 'seo', label: 'Meta Description' },
         { key: 'metaKeywords', value: config.metaKeywords || '', type: 'text', group: 'seo', label: 'Meta Keywords' },
         { key: 'googleAnalytics', value: config.googleAnalytics || '', type: 'text', group: 'seo', label: 'Google Analytics' },
-        { key: 'enableCod', value: String(config.enableCod), type: 'boolean', group: 'payment', label: 'COD' },
+        { key: 'cod_enabled', value: String(config.enableCod), type: 'boolean', group: 'payment', label: 'COD' },
         { key: 'enableOnlinePayment', value: String(config.enableOnlinePayment), type: 'boolean', group: 'payment', label: 'Online Payment' },
-        { key: 'shippingCharge', value: String(config.shippingCharge), type: 'number', group: 'payment', label: 'Shipping Charge' },
-        { key: 'freeShippingThreshold', value: String(config.freeShippingThreshold), type: 'number', group: 'payment', label: 'Free Shipping Threshold' },
+        { key: 'delivery_charge', value: String(config.shippingCharge), type: 'number', group: 'payment', label: 'Shipping Charge' },
+        { key: 'free_delivery_min', value: String(config.freeShippingThreshold), type: 'number', group: 'payment', label: 'Free Shipping Threshold' },
         { key: 'minOrderAmount', value: String(config.minOrderAmount), type: 'number', group: 'payment', label: 'Min Order Amount' },
         { key: 'returnWindowDays', value: String(config.returnWindowDays), type: 'number', group: 'payment', label: 'Return Window' },
         { key: 'taxRate', value: String(config.taxRate), type: 'number', group: 'payment', label: 'Tax Rate' },

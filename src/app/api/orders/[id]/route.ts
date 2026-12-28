@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { ownsGuestOrder, publicOrder } from '@/lib/guest-order'
 import { db } from '@/lib/db'
 import { getUserRoleFromRequest, getUserIdFromRequest, isAdmin } from '@/lib/utils'
 import { createAuditLog } from '@/lib/audit'
@@ -131,7 +132,7 @@ export async function GET(
     const userId = await getUserIdFromRequest(request)
 
     const order = await db.order.findUnique({
-      where: { id },
+      where: /^KK-/i.test(id) ? {orderNumber:id.toUpperCase()} : { id },
       include: {
         items: {
           include: {
@@ -162,21 +163,9 @@ export async function GET(
       )
     }
 
-    // Order access requires authentication (guest orders have no anonymous
-    // self-service: a null caller userId must never match a null order.userId).
-    if (!userId) {
-      return NextResponse.json(
-        { success: false, error: 'Authentication required' },
-        { status: 401 }
-      )
-    }
-
-    // Non-admin users can only see their own orders
-    if (!isAdmin(role) && order.userId !== userId) {
-      return NextResponse.json(
-        { success: false, error: 'Forbidden' },
-        { status: 403 }
-      )
+    const guest = ownsGuestOrder(request,order)
+    if (!guest && !isAdmin(role) && (!userId || order.userId !== userId)) {
+      return NextResponse.json({success:false,error:'Order not found'}, {status:404})
     }
 
     // Build tracking details
@@ -207,7 +196,8 @@ export async function GET(
     return NextResponse.json({
       success: true,
       data: {
-        ...order,
+        ...publicOrder(order),
+        ...(!isAdmin(role) ? {payment:order.payment ? {transactionId:order.payment.transactionId,paidAt:order.payment.paidAt} : null, clientRequestId:undefined} : {}),
         items: enhancedItems,
         tracking: trackingDetails,
       },

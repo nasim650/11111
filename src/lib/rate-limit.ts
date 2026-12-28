@@ -86,7 +86,7 @@ setInterval(() => {
       rateLimitMap.delete(key)
     }
   }
-}, 5 * 60 * 1000)
+}, 5 * 60 * 1000).unref?.()
 
 /**
  * Extract client IP from request headers

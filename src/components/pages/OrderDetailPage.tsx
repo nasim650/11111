@@ -1,6 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useInitialRequest } from '@/hooks/use-initial-request'
+
+import { useCallback, useState } from 'react'
 import Image from 'next/image'
 import { motion } from 'framer-motion'
 import {
@@ -286,10 +288,7 @@ export default function OrderDetailPage() {
     }
   }, [])
 
-  useEffect(() => {
-    if (!orderId) return
-    fetchOrder(orderId)
-  }, [orderId, fetchOrder])
+  useInitialRequest(useCallback(() => orderId ? fetchOrder(orderId) : undefined, [orderId, fetchOrder]))
 
   // ─── Cancel Order ──────────────────────────────────────────────────────────
 

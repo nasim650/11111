@@ -1,6 +1,8 @@
 'use client'
 
-import React, { useEffect, useState, useCallback } from 'react'
+import { useInitialRequest } from '@/hooks/use-initial-request'
+
+import React, { useState, useCallback } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -57,7 +59,7 @@ export default function AdminReviewsPage() {
     }
   }, [statusFilter])
 
-  useEffect(() => { fetchReviews() }, [fetchReviews])
+  useInitialRequest(fetchReviews)
 
   async function updateStatus(id: string, status: string) {
     try {

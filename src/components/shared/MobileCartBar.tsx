@@ -4,7 +4,7 @@ import { ShoppingCart, ArrowRight } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/lib/store'
-import { formatPrice } from '@/lib/utils'
+import { useLanguage } from './PurchaseUI'
 
 /**
  * MobileCartBar
@@ -24,6 +24,7 @@ import { formatPrice } from '@/lib/utils'
  * home indicators (iOS) or gesture nav (Android).
  */
 export default function MobileCartBar() {
+  const {t,num,money:formatPrice}=useLanguage()
   const cartItems = useAppStore((s) => s.cartItems)
   const totalItems = useAppStore((s) => s.totalItems)
   const subtotal = useAppStore((s) => s.subtotal)
@@ -61,7 +62,7 @@ export default function MobileCartBar() {
               }
             }}
             className="flex items-center justify-between gap-3 px-4 pt-3 pb-3 cursor-pointer select-none"
-            aria-label={`View cart with ${itemCount} ${itemCount === 1 ? 'item' : 'items'}, total ${formatPrice(cartSubtotal)}`}
+            aria-label={t('View cart','কার্ট দেখুন')+' · '+num(itemCount)+' · '+formatPrice(cartSubtotal)}
           >
             {/* Left: cart icon + count badge */}
             <div className="relative shrink-0">
@@ -69,14 +70,14 @@ export default function MobileCartBar() {
                 <ShoppingCart className="size-5 text-emerald-700" />
               </div>
               <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 flex items-center justify-center text-[10px] font-bold bg-amber-500 text-white rounded-full border-2 border-background">
-                {itemCount > 9 ? '9+' : itemCount}
+                {itemCount > 9 ? num(9)+'+' : num(itemCount)}
               </span>
             </div>
 
             {/* Center: view-cart label + total amount */}
             <div className="flex-1 min-w-0 text-left">
               <p className="text-[11px] leading-tight text-muted-foreground">
-                View Cart
+                {t('View Cart','কার্ট দেখুন')}
               </p>
               <p className="text-base font-bold leading-tight text-emerald-700 truncate">
                 {formatPrice(cartSubtotal)}
@@ -92,7 +93,7 @@ export default function MobileCartBar() {
               className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shrink-0 shadow-sm"
               size="sm"
             >
-              Checkout
+              {t('Checkout','অর্ডার করুন')}
               <ArrowRight className="size-4 ml-0.5" />
             </Button>
           </div>

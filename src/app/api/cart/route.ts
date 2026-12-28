@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { shippingSettings } from '@/lib/shipping'
 import { db } from '@/lib/db'
 import { getUserFromRequest } from '@/lib/utils'
 
@@ -66,12 +67,10 @@ export async function GET(request: NextRequest) {
     // Free-shipping threshold + delivery charge from the canonical
     // site-config keys (the same ones orders POST reads), so admin edits
     // propagate everywhere instead of being masked by hardcoded defaults.
-    const shippingConfig = await db.siteConfig.findUnique({ where: { key: 'free_delivery_min' } })
-    const freeShippingThreshold = shippingConfig ? parseFloat(shippingConfig.value) : 500
-
-    const shippingConfigCost = await db.siteConfig.findUnique({ where: { key: 'delivery_charge' } })
-    const shippingCharge = shippingConfigCost ? parseFloat(shippingConfigCost.value) : 60
-
+    const configs = await db.siteConfig.findMany({
+      where:{key:{in:['delivery_charge','free_delivery_min','shippingCharge','freeShippingThreshold']}},
+    })
+    const {shippingCharge,freeShippingThreshold}=shippingSettings(Object.fromEntries(configs.map(c=>[c.key,c.value])))
     const shipping = subtotal >= freeShippingThreshold ? 0 : shippingCharge
     const discount = 0 // Discount applied via coupon endpoint
     const total = subtotal + shipping - discount

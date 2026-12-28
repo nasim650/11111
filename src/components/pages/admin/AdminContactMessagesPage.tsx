@@ -1,6 +1,8 @@
 'use client'
 
-import React, { useEffect, useState, useCallback } from 'react'
+import { useInitialRequest } from '@/hooks/use-initial-request'
+
+import React, { useState, useCallback } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -103,18 +105,10 @@ export default function AdminContactMessagesPage() {
     }
   }, [getHeaders])
 
-  useEffect(() => {
-    fetchMessages()
-  }, [fetchMessages])
-
-  useEffect(() => {
-    fetchUnreadCount()
-  }, [fetchUnreadCount])
+  useInitialRequest(fetchMessages)
 
   // Refetch unread count when messages change
-  useEffect(() => {
-    fetchUnreadCount()
-  }, [messages, fetchUnreadCount])
+  useInitialRequest(useCallback(() => fetchUnreadCount(), [messages, fetchUnreadCount]))
 
   async function toggleReadStatus(msg: ContactMessage) {
     setMarkingId(msg.id)

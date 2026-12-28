@@ -1,5 +1,7 @@
 'use client'
 
+import { useLanguage, LanguageButton } from '@/components/shared/PurchaseUI'
+
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -168,6 +170,7 @@ function mapUrlToPage(url: string): { page: PageName; params?: Record<string, un
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function Navbar() {
+  const cartText = useLanguage()
   const {
     siteConfig,
     loadSiteConfig,
@@ -921,10 +924,11 @@ export default function Navbar() {
                           <div className="flex items-center justify-between">
                             <p className="text-sm font-bold flex items-center gap-1.5">
                               <ShoppingCart className="size-4 text-emerald-600" />
-                              {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                              {cartText.num(itemCount)} {cartText.t(itemCount === 1 ? 'item' : 'items','টি পণ্য')}
                             </p>
+                            <LanguageButton/>
                             <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">
-                              {formatPrice(cartSubtotal)}
+                              {cartText.money(cartSubtotal)}
                             </p>
                           </div>
                         </div>
@@ -949,20 +953,20 @@ export default function Navbar() {
                                   )}
                                 </div>
                                 <div className="flex-1 min-w-0">
-                                  <p className="text-sm font-medium truncate group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">{item.productName}</p>
+                                  <p className="text-sm font-medium truncate group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">{cartText.product(item.productName)}</p>
                                   <div className="flex items-center gap-2 mt-0.5">
                                     <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                                      {formatPrice(linePrice)}
+                                      {cartText.money(linePrice)}
                                     </span>
                                     <Badge variant="secondary" className="text-[10px] h-4 px-1.5">
-                                      ×{item.quantity}
+                                      ×{cartText.num(item.quantity)}
                                     </Badge>
                                   </div>
                                 </div>
                                 <button
                                   className="opacity-0 group-hover:opacity-100 transition-opacity p-2 -m-1 rounded hover:bg-destructive/10"
                                   onClick={() => removeFromCart(item.id)}
-                                  aria-label="Remove item"
+                                  aria-label={cartText.t('Remove item','পণ্য সরান')}
                                 >
                                   <Trash2 className="size-3.5 text-destructive" />
                                 </button>
@@ -972,7 +976,7 @@ export default function Navbar() {
                           {cartItems.length > 4 && (
                             <div className="px-3 py-2 text-center">
                               <p className="text-xs text-muted-foreground">
-                                +{cartItems.length - 4} more items
+                                +{cartText.num(cartItems.length - 4)} {cartText.t('more items','টি পণ্য')}
                               </p>
                             </div>
                           )}
@@ -980,8 +984,8 @@ export default function Navbar() {
                         {/* Cart footer */}
                         <div className="p-3 border-t bg-muted/20 space-y-2">
                           <div className="flex items-center justify-between text-sm">
-                            <span className="text-muted-foreground">Subtotal</span>
-                            <span className="font-bold text-emerald-700 dark:text-emerald-400">{formatPrice(cartSubtotal)}</span>
+                            <span className="text-muted-foreground">{cartText.t('Subtotal','পণ্যের দাম')}</span>
+                            <span className="font-bold text-emerald-700 dark:text-emerald-400">{cartText.money(cartSubtotal)}</span>
                           </div>
                           <div className="grid grid-cols-2 gap-2">
                             <Button
@@ -990,14 +994,14 @@ export default function Navbar() {
                               className="w-full text-xs h-9 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
                               onClick={() => { navigate('cart'); setMiniCartOpen(false) }}
                             >
-                              View Cart
+                              {cartText.t('View Cart','কার্ট দেখুন')}
                             </Button>
                             <Button
                               size="sm"
                               className="w-full text-xs h-9 bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-600/20 transition-all"
                               onClick={() => { navigate('checkout'); setMiniCartOpen(false) }}
                             >
-                              Checkout
+                              {cartText.t('Checkout','অর্ডার করুন')}
                             </Button>
                           </div>
                         </div>
@@ -1007,15 +1011,15 @@ export default function Navbar() {
                         <div className="size-16 rounded-full bg-muted/50 flex items-center justify-center mx-auto mb-3">
                           <ShoppingBag className="size-8 text-muted-foreground/30" />
                         </div>
-                        <p className="font-semibold text-sm text-muted-foreground">Your cart is empty</p>
-                        <p className="text-xs text-muted-foreground/60 mt-1">Add items to get started</p>
+                        <p className="font-semibold text-sm text-muted-foreground">{cartText.t('Your cart is empty','কার্ট খালি')}</p>
+                        <p className="text-xs text-muted-foreground/60 mt-1">{cartText.t('Add items to get started','শুরু করতে পণ্য যোগ করুন')}</p>
                         <Button
                           size="sm"
                           className="mt-4 bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-600/20"
                           onClick={() => { navigate('products'); setMiniCartOpen(false) }}
                         >
                           <ShoppingBag className="size-3.5 mr-1.5" />
-                          Start Shopping
+                          {cartText.t('Start Shopping','কেনাকাটা শুরু করুন')}
                         </Button>
                       </div>
                     )}

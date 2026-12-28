@@ -1,40 +1,20 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState } from 'react'
 import Image from 'next/image'
-import { X, Minus, Plus, ShoppingBag, Trash2, Truck, Gift, Sparkles, Tag, BadgeCheck, ChevronRight, RotateCcw, ArrowRight, Package } from 'lucide-react'
+import { X, Minus, Plus, ShoppingBag, Trash2, Truck, Gift, Sparkles, Tag, BadgeCheck, RotateCcw, ArrowRight, Package } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Progress } from '@/components/ui/progress'
-import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
 import { useAppStore } from '@/lib/store'
-import { formatPrice, safeNum } from '@/lib/utils'
+import { safeNum } from '@/lib/utils'
 import { toast } from 'sonner'
 
-// ── Types ──
-interface SuggestedProduct {
-  id: string
-  name: string
-  price: number
-  discountPrice?: number | null
-  unit: string
-  stock: number
-  image?: string
-  category?: { name: string }
-}
-
-interface CouponData {
-  code: string
-  type: string
-  value: number
-  discount: number
-  minOrder: number | null
-  maxDiscount: number | null
-}
+import {useSuggestions,type SuggestedProduct} from './useSuggestions'
+import {Coupon,usePricing} from './OrderSummary'
+import {LanguageButton,useLanguage} from './PurchaseUI'
 
 export default function CartSidebar() {
   const {
@@ -44,37 +24,24 @@ export default function CartSidebar() {
     removeFromCart,
     updateQuantity,
     clearCart,
-    subtotal,
     totalItems,
     siteConfig,
     navigate,
     addToCart,
-    openQuickView,
   } = useAppStore()
 
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [removingId, setRemovingId] = useState<string | null>(null)
-  const [prevTotal, setPrevTotal] = useState(0)
-  const [totalAnimating, setTotalAnimating] = useState(false)
-
-  // Coupon state
-  const [couponCode, setCouponCode] = useState('')
-  const [couponLoading, setCouponLoading] = useState(false)
-  const [appliedCoupon, setAppliedCoupon] = useState<CouponData | null>(null)
-  const [couponError, setCouponError] = useState('')
-  const [couponExpanded, setCouponExpanded] = useState(false)
-
-  // Frequently bought together suggestions
-  const [suggestedProducts, setSuggestedProducts] = useState<SuggestedProduct[]>([])
-  const [suggestedLoading, setSuggestedLoading] = useState(false)
-
-  const freeShippingThreshold = safeNum(siteConfig?.freeShippingThreshold, 1500)
-  const shippingCharge = safeNum(siteConfig?.shippingCharge, 60)
-  const currentSubtotal = safeNum(subtotal(), 0)
+  const {t,num,money:formatPrice,product:productName,unit}=useLanguage()
+  const suggestedProducts=useSuggestions(cartItems,isCartOpen&&cartItems.length>0)
+  const pricing=usePricing(cartItems)
+  const appliedCoupon=pricing.code&&!pricing.invalid ? {code:pricing.code,discount:pricing.discount} : null
+  const freeShippingThreshold = safeNum(siteConfig?.freeShippingThreshold, 500)
+  const currentSubtotal = pricing.subtotal
   const itemCount = safeNum(totalItems(), 0)
   const shippingProgress = freeShippingThreshold > 0 ? Math.min((currentSubtotal / freeShippingThreshold) * 100, 100) : 100
   const isFreeShipping = currentSubtotal >= freeShippingThreshold
-  const estimatedShipping = isFreeShipping ? 0 : shippingCharge
+  const estimatedShipping = pricing.delivery
 
   // Calculate total savings from discounts
   const discountSavings = cartItems.reduce((sum, item) => {
@@ -89,47 +56,8 @@ export default function CartSidebar() {
 
   const couponDiscount = safeNum(appliedCoupon?.discount, 0)
   const totalSavings = safeNum(discountSavings + couponDiscount, 0)
-  const estimatedTotal = Math.max(0, safeNum(currentSubtotal + estimatedShipping - couponDiscount, 0))
+  const estimatedTotal = Math.max(0,pricing.total)
   const amountToFreeShipping = Math.max(0, safeNum(freeShippingThreshold - currentSubtotal, 0))
-
-  // Animate total changes
-  useEffect(() => {
-    if (prevTotal !== 0 && prevTotal !== estimatedTotal) {
-      setTotalAnimating(true)
-      const t = setTimeout(() => setTotalAnimating(false), 600)
-      return () => clearTimeout(t)
-    }
-    setPrevTotal(estimatedTotal)
-  }, [estimatedTotal, prevTotal])
-
-  // ── Fetch frequently bought together suggestions ──
-  useEffect(() => {
-    if (!isCartOpen || cartItems.length === 0) return
-
-    const cartProductIds = cartItems.map((item) => item.productId)
-    const referenceProductId = cartItems[0]?.productId
-    if (!referenceProductId) return
-
-    setSuggestedLoading(true)
-    fetch(`/api/recommendations?productId=${referenceProductId}&limit=4`)
-      .then((r) => r.json())
-      .then((data) => {
-        const products = (data?.data || []).filter(
-          (p: SuggestedProduct) => !cartProductIds.includes(p.id)
-        )
-        setSuggestedProducts(products.slice(0, 3))
-      })
-      .catch(() => setSuggestedProducts([]))
-      .finally(() => setSuggestedLoading(false))
-  }, [isCartOpen, cartItems.length])
-
-  // ── Reset coupon when cart changes significantly ──
-  useEffect(() => {
-    if (appliedCoupon && currentSubtotal < (appliedCoupon.minOrder || 0)) {
-      setAppliedCoupon(null)
-      toast.info('Coupon removed — order amount below minimum')
-    }
-  }, [currentSubtotal, appliedCoupon])
 
   const handleQuantityChange = async (cartItemId: string, newQty: number) => {
     if (newQty < 1) return
@@ -155,44 +83,6 @@ export default function CartSidebar() {
     navigate('checkout')
   }
 
-  // ── Coupon Apply ──
-  const handleApplyCoupon = async () => {
-    if (!couponCode.trim()) return
-    setCouponLoading(true)
-    setCouponError('')
-
-    try {
-      const res = await fetch('/api/coupons/validate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: couponCode, totalAmount: currentSubtotal }),
-      })
-      const data = await res.json()
-
-      if (!res.ok || !data.success) {
-        setCouponError(data.error || 'Invalid coupon')
-        setAppliedCoupon(null)
-        return
-      }
-
-      setAppliedCoupon(data.data)
-      toast.success(`Coupon applied! You save ${formatPrice(data.data.discount)}`)
-    } catch {
-      setCouponError('Failed to validate coupon')
-      setAppliedCoupon(null)
-    } finally {
-      setCouponLoading(false)
-    }
-  }
-
-  const handleRemoveCoupon = () => {
-    setAppliedCoupon(null)
-    setCouponCode('')
-    setCouponError('')
-    toast.info('Coupon removed')
-  }
-
-  // ── Add suggested product to cart ──
   const handleAddSuggestion = async (product: SuggestedProduct) => {
     try {
       await addToCart({
@@ -205,10 +95,9 @@ export default function CartSidebar() {
         image: product.image || '/placeholder.png',
         stock: product.stock,
       })
-      toast.success(`${product.name} added to cart`)
-      setSuggestedProducts((prev) => prev.filter((p) => p.id !== product.id))
+      toast.success(productName(product.name)+t(' added to cart',' কার্টে যোগ হয়েছে'))
     } catch {
-      toast.error('Failed to add to cart')
+      toast.error(t('Failed to add to cart','কার্টে যোগ করা যায়নি'))
     }
   }
 
@@ -216,11 +105,9 @@ export default function CartSidebar() {
   const handleClearCart = async () => {
     try {
       await clearCart()
-      setAppliedCoupon(null)
-      setCouponCode('')
-      toast.success('Cart cleared')
+      toast.success(t('Cart cleared','কার্ট খালি হয়েছে'))
     } catch {
-      toast.error('Failed to clear cart')
+      toast.error(t('Failed to clear cart','কার্ট খালি করা যায়নি'))
     }
   }
 
@@ -231,19 +118,19 @@ export default function CartSidebar() {
         <SheetHeader className="px-6 pt-6 pb-4 border-b">
           <SheetTitle className="flex items-center gap-2">
             <ShoppingBag className="h-5 w-5 text-primary" />
-            Shopping Cart
+            {t('Shopping cart','কার্ট')} <LanguageButton/>
             {itemCount > 0 && (
               <motion.span
-                key={itemCount}
+                key={num(itemCount)}
                 initial={{ scale: 0.5, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 className="inline-flex items-center justify-center min-w-[22px] h-[22px] rounded-full bg-primary text-primary-foreground text-xs font-bold px-1.5"
               >
-                {itemCount}
+                {num(itemCount)}
               </motion.span>
             )}
           </SheetTitle>
-          <SheetDescription className="sr-only">Your shopping cart items</SheetDescription>
+          <SheetDescription className="sr-only">{t('Your shopping cart items','কার্টের পণ্য')}</SheetDescription>
         </SheetHeader>
 
         {cartItems.length === 0 ? (
@@ -277,9 +164,9 @@ export default function CartSidebar() {
             </motion.div>
 
             <div className="text-center space-y-2">
-              <h3 className="font-semibold text-lg">Your cart is empty</h3>
+              <h3 className="font-semibold text-lg">{t('Your cart is empty','কার্ট খালি')}</h3>
               <p className="text-muted-foreground text-sm max-w-[240px]">
-                Looks like you haven&apos;t added any authentic Bangladeshi products yet!
+                {t('No products added yet.','এখনও কোনো পণ্য যোগ করেননি।')}
               </p>
             </div>
             <Button
@@ -290,7 +177,7 @@ export default function CartSidebar() {
               }}
             >
               <ShoppingBag className="h-4 w-4" />
-              Start Shopping
+              {t('Start Shopping','কেনাকাটা শুরু করুন')}
               <ArrowRight className="h-4 w-4 ml-1" />
             </Button>
             <Button
@@ -303,7 +190,7 @@ export default function CartSidebar() {
               }}
             >
               <Gift className="h-4 w-4" />
-              Check out our offers
+              {t('Check out our offers','অফার দেখুন')}
             </Button>
           </div>
         ) : (
@@ -317,7 +204,7 @@ export default function CartSidebar() {
                   className="flex items-center gap-2 text-primary text-sm font-medium"
                 >
                   <Truck className="h-4 w-4 shrink-0" />
-                  <span>You qualify for FREE shipping!</span>
+                  <span>{t('You qualify for FREE shipping!','আপনি ফ্রি ডেলিভারি পাচ্ছেন!')}</span>
                   <motion.span
                     animate={{ scale: [1, 1.3, 1] }}
                     transition={{ duration: 0.5 }}
@@ -332,7 +219,7 @@ export default function CartSidebar() {
                     <div className="flex items-center gap-2">
                       <Truck className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <span className="text-muted-foreground">
-                        Only <span className="font-bold text-primary">{formatPrice(amountToFreeShipping)}</span> more for free shipping!
+                        {t('Add '+formatPrice(amountToFreeShipping)+' for free shipping','আর '+formatPrice(amountToFreeShipping)+' কিনলেই ফ্রি ডেলিভারি')}
                       </span>
                     </div>
                     <span className="text-xs text-muted-foreground">{formatPrice(currentSubtotal)} / {formatPrice(freeShippingThreshold)}</span>
@@ -370,10 +257,10 @@ export default function CartSidebar() {
                 >
                   <div className="flex items-center gap-2 text-emerald-700 text-sm font-medium">
                     <BadgeCheck className="h-4 w-4 shrink-0" />
-                    <span>You save <span className="font-bold">{formatPrice(totalSavings)}</span></span>
+                    <span>{t('You save','সাশ্রয়')} <span className="font-bold">{formatPrice(totalSavings)}</span></span>
                     {discountSavings > 0 && couponDiscount > 0 && (
                       <span className="text-xs text-emerald-600/70">
-                        ({formatPrice(discountSavings)} discounts + {formatPrice(couponDiscount)} coupon)
+                        ({formatPrice(discountSavings)} {t('discounts','ছাড়')} + {formatPrice(couponDiscount)} {t('coupon','কুপন')})
                       </span>
                     )}
                   </div>
@@ -422,7 +309,7 @@ export default function CartSidebar() {
                                 exit={{ scale: 0 }}
                                 className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center shadow-sm ring-2 ring-background"
                               >
-                                {qty}x
+                                {num(qty)}x
                               </motion.div>
                             )}
                           </AnimatePresence>
@@ -431,16 +318,16 @@ export default function CartSidebar() {
                         {/* Product Details */}
                         <div className="flex-1 min-w-0">
                           <div className="flex items-start justify-between gap-1">
-                            <h4 className="text-sm font-medium line-clamp-2 leading-tight">{item.productName}</h4>
+                            <h4 className="text-sm font-medium line-clamp-2 leading-tight">{productName(item.productName)}</h4>
                             <button
                               className="h-9 w-9 flex items-center justify-center rounded-md text-muted-foreground/50 hover:text-red-500 hover:bg-red-50 transition-all duration-150 opacity-0 group-hover/item:opacity-100 shrink-0"
                               onClick={() => handleRemove(item.id)}
-                              aria-label="Remove item"
+                              aria-label={t('Remove item','পণ্য সরান')}
                             >
                               <X className="h-3.5 w-3.5" />
                             </button>
                           </div>
-                          <p className="text-xs text-muted-foreground mt-0.5">/{item.unit}</p>
+                          <p className="text-xs text-muted-foreground mt-0.5">/{unit(item.unit)}</p>
 
                           {/* Price with strikethrough for discount */}
                           <div className="flex items-baseline gap-1.5 mt-1">
@@ -463,7 +350,7 @@ export default function CartSidebar() {
                           {/* Item savings */}
                           {itemSavings > 0 && (
                             <p className="text-[10px] text-emerald-600 font-medium mt-0.5">
-                              Save {formatPrice(itemSavings)}
+                              {t('Save','ছাড়')} {formatPrice(itemSavings)}
                             </p>
                           )}
 
@@ -474,7 +361,7 @@ export default function CartSidebar() {
                                 className="h-9 w-9 flex items-center justify-center hover:bg-primary/10 text-primary transition-all duration-150 active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed"
                                 onClick={() => handleQuantityChange(item.id, item.quantity - 1)}
                                 disabled={updatingId === item.id}
-                                aria-label="Decrease quantity"
+                                aria-label={t('Decrease quantity','পরিমাণ কমান')}
                               >
                                 <Minus className="h-3 w-3" />
                               </button>
@@ -485,13 +372,13 @@ export default function CartSidebar() {
                                 transition={{ type: 'spring', stiffness: 500, damping: 20 }}
                                 className="h-9 w-10 flex items-center justify-center text-sm font-semibold border-x"
                               >
-                                {qty}
+                                {num(qty)}
                               </motion.span>
                               <button
                                 className="h-9 w-9 flex items-center justify-center hover:bg-primary/10 text-primary transition-all duration-150 active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed"
                                 onClick={() => handleQuantityChange(item.id, item.quantity + 1)}
                                 disabled={updatingId === item.id || item.quantity >= item.stock}
-                                aria-label="Increase quantity"
+                                aria-label={t('Increase quantity','পরিমাণ বাড়ান')}
                               >
                                 <Plus className="h-3 w-3" />
                               </button>
@@ -501,7 +388,7 @@ export default function CartSidebar() {
                             <button
                               className="h-9 w-9 flex items-center justify-center rounded-lg text-muted-foreground hover:text-red-500 hover:bg-red-50 transition-all duration-150 active:scale-90 sm:opacity-0 sm:group-hover/item:opacity-100"
                               onClick={() => handleRemove(item.id)}
-                              aria-label="Remove item"
+                              aria-label={t('Remove item','পণ্য সরান')}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -514,105 +401,14 @@ export default function CartSidebar() {
               </div>
             </ScrollArea>
 
-            {/* ── Expandable Coupon Code Section ── */}
-            <div className="px-6 py-3 border-t bg-muted/10">
-              <button
-                type="button"
-                className="flex items-center justify-between w-full text-sm font-medium text-muted-foreground hover:text-foreground transition-colors py-2 -my-2"
-                onClick={() => setCouponExpanded(!couponExpanded)}
-              >
-                <div className="flex items-center gap-2">
-                  <Tag className="h-3.5 w-3.5 text-secondary" />
-                  {appliedCoupon ? 'Coupon Applied' : 'Apply Coupon Code'}
-                </div>
-                <motion.div
-                  animate={{ rotate: couponExpanded ? 180 : 0 }}
-                  transition={{ duration: 0.2 }}
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </motion.div>
-              </button>
-
-              <AnimatePresence>
-                {couponExpanded && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2 }}
-                    className="overflow-hidden"
-                  >
-                    <div className="pt-2">
-                      {appliedCoupon ? (
-                        <motion.div
-                          initial={{ scale: 0.95, opacity: 0 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          className="flex items-center justify-between p-2.5 rounded-lg border border-emerald-200 bg-emerald-50/50"
-                        >
-                          <div className="flex items-center gap-2">
-                            <Badge className="bg-emerald-600 text-white text-xs">{appliedCoupon.code}</Badge>
-                            <span className="text-xs text-emerald-700 font-medium">
-                              -{formatPrice(appliedCoupon.discount)}
-                              {appliedCoupon.type === 'percentage' && ` (${appliedCoupon.value}%)`}
-                            </span>
-                          </div>
-                          <button
-                            onClick={handleRemoveCoupon}
-                            className="text-xs text-muted-foreground hover:text-red-500 transition-colors py-2 -my-2"
-                          >
-                            Remove
-                          </button>
-                        </motion.div>
-                      ) : (
-                        <div className="flex gap-2">
-                          <Input
-                            placeholder="Enter coupon code"
-                            value={couponCode}
-                            onChange={(e) => {
-                              setCouponCode(e.target.value.toUpperCase())
-                              setCouponError('')
-                            }}
-                            onKeyDown={(e) => e.key === 'Enter' && handleApplyCoupon()}
-                            className="h-10 text-sm flex-1 rounded-xl"
-                            autoFocus
-                          />
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-10 px-3 shrink-0 rounded-xl"
-                            onClick={handleApplyCoupon}
-                            disabled={couponLoading || !couponCode.trim()}
-                          >
-                            {couponLoading ? (
-                              <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                            ) : (
-                              'Apply'
-                            )}
-                          </Button>
-                        </div>
-                      )}
-                      {couponError && (
-                        <motion.p
-                          initial={{ opacity: 0, y: -5 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          className="text-xs text-red-500 mt-1.5 flex items-center gap-1"
-                        >
-                          <X className="h-3 w-3" />
-                          {couponError}
-                        </motion.p>
-                      )}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+            <div className="px-6 py-2 border-t"><Coupon price={pricing}/></div>
 
             {/* ── Frequently Bought Together ── */}
             {suggestedProducts.length > 0 && (
               <div className="px-6 py-3 border-t bg-muted/10">
                 <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground mb-2">
                   <Sparkles className="h-3.5 w-3.5 text-secondary" />
-                  Customers also bought
+                  {t('Customers also bought','আরও পণ্য দেখুন')}
                 </div>
                 <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
                   {suggestedProducts.map((product) => {
@@ -634,7 +430,7 @@ export default function CartSidebar() {
                           />
                         </div>
                         <div className="text-left min-w-0 max-w-[120px]">
-                          <p className="text-xs font-medium line-clamp-1">{product.name}</p>
+                          <p className="text-xs font-medium line-clamp-1">{productName(product.name)}</p>
                           <p className="text-xs font-bold text-primary">{formatPrice(effectivePrice)}</p>
                         </div>
                         <Plus className="h-3.5 w-3.5 text-muted-foreground group-hover/sug:text-primary transition-colors shrink-0" />
@@ -649,7 +445,7 @@ export default function CartSidebar() {
             <div className="border-t px-6 py-4 space-y-3 bg-background">
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground">Subtotal ({itemCount} items)</span>
+                  <span className="text-muted-foreground">{t('Subtotal','পণ্যের দাম')} ({num(itemCount)})</span>
                   <span className="font-medium">{formatPrice(currentSubtotal)}</span>
                 </div>
 
@@ -657,26 +453,26 @@ export default function CartSidebar() {
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-emerald-600 flex items-center gap-1">
                       <Tag className="h-3 w-3" />
-                      Coupon ({appliedCoupon.code})
+                      {t('Coupon','কুপন')} ({appliedCoupon.code})
                     </span>
                     <span className="font-medium text-emerald-600">-{formatPrice(couponDiscount)}</span>
                   </div>
                 )}
 
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground">Shipping</span>
+                  <span className="text-muted-foreground">{t('Shipping','ডেলিভারি')}</span>
                   {isFreeShipping ? (
-                    <span className="font-medium text-primary">FREE</span>
+                    <span className="font-medium text-primary">{t('FREE','ফ্রি')}</span>
                   ) : (
                     <span className="font-medium">{formatPrice(estimatedShipping)}</span>
                   )}
                 </div>
                 <Separator />
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold">Total</span>
+                  <span className="font-semibold">{t('Total','মোট')}</span>
                   <motion.span
                     key={estimatedTotal}
-                    initial={totalAnimating ? { scale: 1.15, color: '#059669' } : { scale: 1 }}
+                    initial={{scale:1.08}}
                     animate={{ scale: 1 }}
                     transition={{ duration: 0.4, ease: 'easeOut' }}
                     className="text-lg font-bold text-primary"
@@ -686,7 +482,7 @@ export default function CartSidebar() {
                 </div>
                 {!isFreeShipping && (
                   <p className="text-xs text-muted-foreground">
-                    Free shipping on orders {formatPrice(freeShippingThreshold)}+
+                    {t('Free shipping on orders','ফ্রি ডেলিভারি')} {formatPrice(freeShippingThreshold)}+
                   </p>
                 )}
               </div>
@@ -700,15 +496,15 @@ export default function CartSidebar() {
                     navigate('cart')
                   }}
                 >
-                  View Cart
+                  {t('View Cart','কার্ট দেখুন')}
                 </Button>
-                <Button className="flex-1 gap-2 shadow-lg shadow-primary/20" onClick={handleCheckout}>
-                  Checkout
+                <Button className="flex-1 gap-2 shadow-lg shadow-primary/20" disabled={pricing.invalid||pricing.checking} onClick={handleCheckout}>
+                  {t('Checkout','অর্ডার করুন')}
                   <span className="text-xs opacity-80">{formatPrice(estimatedTotal)}</span>
                 </Button>
               </SheetFooter>
 
-              {/* Clear Cart Button */}
+              {/* Clear cart */}
               <Button
                 variant="ghost"
                 size="sm"
@@ -716,7 +512,7 @@ export default function CartSidebar() {
                 onClick={handleClearCart}
               >
                 <RotateCcw className="h-3 w-3" />
-                Clear Cart
+                {t('Clear Cart','কার্ট খালি করুন')}
               </Button>
             </div>
           </>

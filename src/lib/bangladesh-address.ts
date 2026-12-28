@@ -29,6 +29,7 @@ export interface SmartAddressData {
 export function packSmartAddress(data: SmartAddressData) {
   const metaPayload = JSON.stringify({
     altPhone: data.altPhone || '',
+    district: data.district,
     division: data.division || '',
     upazila: data.upazila || '',
     postalCode: data.postalCode || '',
@@ -57,7 +58,7 @@ export function packSmartAddress(data: SmartAddressData) {
     address: fullAddressLine,
     city: data.upazila || data.district,
     district: data.district,
-    postalCode: data.postalCode || data.label || 'Home',
+    postalCode: data.postalCode || null,
     isDefault: data.isDefault ?? false,
   }
 }
@@ -66,15 +67,15 @@ export function packSmartAddress(data: SmartAddressData) {
  * Unpacks any raw DB Address object or string into a structured SmartAddressData
  */
 export function unpackSmartAddress(rawAddress: any): SmartAddressData {
-  const cleanDivision = (div: string) => (div || 'Dhaka').replace(/\s*Division$/, '').trim()
+  const cleanDivision = (div: string) => (div || '').replace(/\s*Division$/, '').trim()
 
   if (!rawAddress) {
     return {
       name: '',
       phone: '',
-      division: 'Dhaka',
-      district: 'Dhaka',
-      upazila: 'Mirpur',
+      division: '',
+      district: '',
+      upazila: '',
       postalCode: '',
       addressDetail: '',
       label: 'Home',
@@ -84,8 +85,8 @@ export function unpackSmartAddress(rawAddress: any): SmartAddressData {
   // Handle if rawAddress is object from DB
   const name = rawAddress.name || rawAddress.guestName || ''
   const phone = rawAddress.phone || rawAddress.guestPhone || ''
-  const district = rawAddress.district || 'Dhaka'
-  const city = rawAddress.city || 'Dhaka'
+  const district = rawAddress.district || ''
+  const city = rawAddress.city || ''
   const postalCodeLabel = rawAddress.postalCode || 'Home'
   const addressStr = typeof rawAddress === 'string' ? rawAddress : (rawAddress.address || rawAddress.guestAddress || '')
 
@@ -100,8 +101,8 @@ export function unpackSmartAddress(rawAddress: any): SmartAddressData {
         phone,
         altPhone: meta.altPhone || '',
         division: cleanDivision(meta.division),
-        district: district || 'Dhaka',
-        upazila: meta.upazila || city || 'Mirpur',
+        district: meta.district || district,
+        upazila: meta.upazila || city,
         postalCode: meta.postalCode || (/^\d{4}$/.test(rawAddress.postalCode) ? rawAddress.postalCode : ''),
         unionOrArea: meta.unionOrArea || '',
         addressDetail: meta.addressDetail || parts[0].split(' | ')[0] || '',
@@ -116,14 +117,14 @@ export function unpackSmartAddress(rawAddress: any): SmartAddressData {
   }
 
   // Legacy free-text parsing fallback
-  const firstLine = addressStr.split(' | ')[0] || addressStr
+  const firstLine = addressStr.split('__BDMETA__')[0].replace(/\s*\|\s*$/, '')
   return {
     id: rawAddress.id,
     name,
     phone,
-    division: cleanDivision(rawAddress.division || 'Dhaka'),
+    division: rawAddress.division ? cleanDivision(rawAddress.division) : '',
     district,
-    upazila: city || 'Mirpur',
+    upazila: city,
     postalCode: /^\d{4}$/.test(postalCodeLabel) ? postalCodeLabel : '',
     addressDetail: firstLine,
     label: postalCodeLabel && !/^\d{4}$/.test(postalCodeLabel) ? postalCodeLabel : 'Home',
