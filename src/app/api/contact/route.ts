@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { getUserRoleFromRequest, isAdmin, getPaginationParams, paginatedResponse } from '@/lib/utils'
+import { getUserRoleFromRequest } from '@/lib/request-user'
+import { isAdmin, getPaginationParams, paginatedResponse } from '@/lib/utils'
 import { rateLimit, getClientIp } from '@/lib/rate-limit'
 import { validateContact, validationError } from '@/lib/validation'
 

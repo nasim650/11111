@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { ownsGuestOrder, publicOrder } from '@/lib/guest-order'
 import { db } from '@/lib/db'
-import { getUserRoleFromRequest, getUserIdFromRequest, isAdmin } from '@/lib/utils'
+import { getUserRoleFromRequest, getUserIdFromRequest } from '@/lib/request-user'
+import { isAdmin } from '@/lib/utils'
 import { createAuditLog } from '@/lib/audit'
 import { invalidateCacheByPrefix } from '@/lib/cache'
 

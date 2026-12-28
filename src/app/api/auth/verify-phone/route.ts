@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getUserFromRequest } from '@/lib/utils'
+import { getUserFromRequest } from '@/lib/request-user'
 import { verifyOtp } from '@/lib/otp'
 import { csrfGuard, rateLimitOrResponse } from '@/lib/security'
 import { db } from '@/lib/db'

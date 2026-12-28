@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getSSLCommerzEnvStatus, getSSLCommerzConfig } from '@/lib/sslcommerz'
-import { getUserRoleFromRequest, isAdmin } from '@/lib/utils'
+import { getUserRoleFromRequest } from '@/lib/request-user'
+import { isAdmin } from '@/lib/utils'
 
 // GET /api/payments/sslcommerz/status
 // Admin-only health check: reports which SSLCommerz env vars are configured

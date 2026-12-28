@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { getUserRoleFromRequest, getUserIdFromRequest, isAdmin, slugify, getPaginationParams, paginatedResponse } from '@/lib/utils'
+import { getUserRoleFromRequest, getUserIdFromRequest } from '@/lib/request-user'
+import { isAdmin, slugify, getPaginationParams, paginatedResponse } from '@/lib/utils'
 import { createAuditLog } from '@/lib/audit'
 import { getCachedData, invalidateCacheByPrefix } from '@/lib/cache'
 

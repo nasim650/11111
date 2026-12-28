@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { normalizeEmail, normalizePhone, isValidEmail, isValidBangladeshPhone } from '@/lib/validation'
 import { db } from '@/lib/db'
-import { getUserRoleFromRequest, getUserIdFromRequest, isAdmin } from '@/lib/utils'
+import { getUserRoleFromRequest, getUserIdFromRequest } from '@/lib/request-user'
+import { isAdmin } from '@/lib/utils'
 import { verifyPassword, hashPassword } from '@/lib/auth'
 import { createAuditLog } from '@/lib/audit'
 

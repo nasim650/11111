@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getClientIp, rateLimit } from '@/lib/rate-limit'
-import { getUserFromRequest, isAdmin } from '@/lib/utils'
+import { getUserFromRequest } from '@/lib/request-user'
+import { isAdmin } from '@/lib/utils'
 import { checkCsrfOrigin } from '@/lib/csrf'
 
 export async function rateLimitOrResponse(

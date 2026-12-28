@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { addressRecord } from '@/lib/checkout-address'
 import { validationError } from '@/lib/validation'
 import { db } from '@/lib/db'
-import { getUserFromRequest } from '@/lib/utils'
+import { getUserFromRequest } from '@/lib/request-user'
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {

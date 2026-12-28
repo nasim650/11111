@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { csrfGuard } from '@/lib/security'
-import { getUserFromRequest } from '@/lib/utils'
+import { getUserFromRequest } from '@/lib/request-user'
 import { db } from '@/lib/db'
 
 export async function POST(request: NextRequest) {

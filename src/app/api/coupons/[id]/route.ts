@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { getUserRoleFromRequest, isAdmin } from '@/lib/utils'
+import { getUserRoleFromRequest } from '@/lib/request-user'
+import { isAdmin } from '@/lib/utils'
 import { validateCoupon, validationError } from '@/lib/validation'
 
 export async function PUT(

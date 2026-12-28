@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getCachedData, invalidateCacheByPrefix } from '@/lib/cache'
-import { getUserRoleFromRequest, isAdmin, getPaginationParams, paginatedResponse } from '@/lib/utils'
+import { getUserRoleFromRequest } from '@/lib/request-user'
+import { isAdmin, getPaginationParams, paginatedResponse } from '@/lib/utils'
 
 export async function GET(request: NextRequest) {
   try {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { getUserRoleFromRequest, isAdmin, slugify } from '@/lib/utils'
+import { getUserRoleFromRequest } from '@/lib/request-user'
+import { isAdmin, slugify } from '@/lib/utils'
 import { deleteManagedMedia } from '@/lib/media'
 import { invalidateCacheByPrefix } from '@/lib/cache'
 

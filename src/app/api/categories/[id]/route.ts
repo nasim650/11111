@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getCachedData, invalidateCacheByPrefix } from '@/lib/cache'
-import { getUserRoleFromRequest, isAdmin, slugify } from '@/lib/utils'
+import { getUserRoleFromRequest } from '@/lib/request-user'
+import { isAdmin, slugify } from '@/lib/utils'
 import { deleteManagedMedia } from '@/lib/media'
 
 export async function GET(

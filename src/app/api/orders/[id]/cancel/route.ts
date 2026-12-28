@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { getUserIdFromRequest, getUserRoleFromRequest, isAdmin } from '@/lib/utils'
+import { getUserIdFromRequest, getUserRoleFromRequest } from '@/lib/request-user'
+import { isAdmin } from '@/lib/utils'
 import { invalidateCacheByPrefix } from '@/lib/cache'
 
 // Order tracking timeline steps

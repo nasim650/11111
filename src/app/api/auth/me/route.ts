@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { getUserFromRequest } from '@/lib/utils'
+import { getUserFromRequest } from '@/lib/request-user'
 
 export async function GET(request: NextRequest) {
   try {
