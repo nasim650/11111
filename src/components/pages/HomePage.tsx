@@ -258,12 +258,16 @@ function HeroBannerCarousel({ banners, navigate }: {
 
   if (banners.length === 0) return null
 
+  const activeBanner = banners[currentBanner] ?? banners[0]
+  const desktopImage = activeBanner.desktopImage || activeBanner.mobileImage
+  const mobileImage = activeBanner.mobileImage || activeBanner.desktopImage
+
   // Parallax offset - capped at 60px
   const parallaxOffset = Math.min(scrollY * 0.3, 60)
 
   return (
     <div
-      className="relative h-52 sm:h-72 md:h-[400px] lg:h-[480px] overflow-hidden bg-muted"
+      className={`relative overflow-hidden bg-muted ${activeBanner.mobileImage ? "aspect-square sm:aspect-[4/3] md:aspect-auto md:h-[400px] lg:h-[480px]" : "h-52 sm:h-72 md:h-[400px] lg:h-[480px]"}`}
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
     >
@@ -276,21 +280,27 @@ function HeroBannerCarousel({ banners, navigate }: {
           transition={{ duration: 0.5, ease: 'easeInOut' }}
           className="absolute inset-0"
         >
-          {banners[currentBanner].desktopImage ? (
+          {desktopImage ? (
             <>
               {/* Parallax image container */}
               <div
                 className="absolute inset-0 w-full h-full"
                 style={{ transform: `translateY(${parallaxOffset}px) scale(1.1)` }}
               >
-                <Image
-                  src={banners[currentBanner].desktopImage}
-                  alt={banners[currentBanner].title}
-                  fill
-                  className="object-cover"
-                  priority={currentBanner === 0}
-                  sizes="100vw"
-                />
+                <picture className="relative block h-full w-full">
+                  {/* Use art-directed mobile assets, with the desktop image as fallback. */}
+                  {mobileImage && <source media="(max-width: 767px)" srcSet={mobileImage} />}
+                  <Image
+                    src={desktopImage}
+                    alt={activeBanner.title}
+                    fill
+                    unoptimized
+                    className="object-cover"
+                    loading={currentBanner === 0 ? 'eager' : 'lazy'}
+                    fetchPriority={currentBanner === 0 ? 'high' : 'auto'}
+                    sizes="100vw"
+                  />
+                </picture>
               </div>
               {/* Gradient overlays - enhanced for text readability */}
               <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/50 to-black/20" />
@@ -306,20 +316,20 @@ function HeroBannerCarousel({ banners, navigate }: {
                     transition={{ delay: 0.2, duration: 0.5 }}
                   >
                     <h1 className="text-lg sm:text-3xl md:text-5xl font-extrabold text-white mb-2 leading-tight line-clamp-2">
-                      {banners[currentBanner].title}
+                      {activeBanner.title}
                     </h1>
                   </motion.div>
-                  {banners[currentBanner].subtitle && (
+                  {activeBanner.subtitle && (
                     <motion.p
                       initial={{ opacity: 0, y: 15 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.35, duration: 0.5 }}
                       className="text-xs sm:text-base md:text-xl text-white/90 mb-4 max-w-lg line-clamp-2"
                     >
-                      {banners[currentBanner].subtitle}
+                      {activeBanner.subtitle}
                     </motion.p>
                   )}
-                  {banners[currentBanner].ctaText && (
+                  {activeBanner.ctaText && (
                     <motion.div
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
@@ -329,7 +339,7 @@ function HeroBannerCarousel({ banners, navigate }: {
                         size="sm"
                         className="bg-amber-500 hover:bg-amber-600 text-white font-semibold px-5 h-10 sm:h-12 text-sm shadow-lg rounded-full"
                         onClick={() => {
-                          const banner = banners[currentBanner]
+                          const banner = activeBanner
                           if (banner.ctaLink) {
                             if (banner.ctaLink.startsWith('/')) {
                               navigate('products')
@@ -341,7 +351,7 @@ function HeroBannerCarousel({ banners, navigate }: {
                           }
                         }}
                       >
-                        {banners[currentBanner].ctaText}
+                        {activeBanner.ctaText}
                         <ArrowRight className="h-4 w-4 ml-1" />
                       </Button>
                     </motion.div>
@@ -352,23 +362,23 @@ function HeroBannerCarousel({ banners, navigate }: {
           ) : (
             <div
               className="w-full h-full flex items-center justify-center"
-              style={{ backgroundColor: banners[currentBanner].bgColor || '#1B4332' }}
+              style={{ backgroundColor: activeBanner.bgColor || '#1B4332' }}
             >
               <div className="text-center text-white px-6">
                 <h1 className="text-lg sm:text-3xl md:text-5xl font-bold mb-3">
-                  {banners[currentBanner].title}
+                  {activeBanner.title}
                 </h1>
-                {banners[currentBanner].subtitle && (
+                {activeBanner.subtitle && (
                   <p className="text-base sm:text-xl opacity-90 mb-4">
-                    {banners[currentBanner].subtitle}
+                    {activeBanner.subtitle}
                   </p>
                 )}
-                {banners[currentBanner].ctaText && (
+                {activeBanner.ctaText && (
                   <Button
                     size="lg"
                     className="bg-amber-500 hover:bg-amber-600 text-white font-semibold mt-2 rounded-full"
                     onClick={() => {
-                      const banner = banners[currentBanner]
+                      const banner = activeBanner
                       if (banner.ctaLink) {
                         if (banner.ctaLink.startsWith('/')) {
                           navigate('products')
@@ -378,7 +388,7 @@ function HeroBannerCarousel({ banners, navigate }: {
                       }
                     }}
                   >
-                    {banners[currentBanner].ctaText}
+                    {activeBanner.ctaText}
                     <ArrowRight className="h-5 w-5 ml-2" />
                   </Button>
                 )}
