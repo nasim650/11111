@@ -1035,9 +1035,16 @@ export default function HomePage({ initialData }: { initialData?: HomeInitialDat
   const [featuredProducts, setFeaturedProducts] = useState<Product[]>(() =>
     seeded ? seedProducts.filter((p) => p.isFeatured || p.status === 'active').slice(0, 8) : []
   )
-  const [bestSellers, setBestSellers] = useState<Product[]>(() =>
-    seeded ? seedProducts.filter((p) => p.isFeatured || p.isBestSeller).slice(0, 8) : []
-  )
+  // Respect the existing admin-managed category display order. Product
+  // selection remains editable with the existing Featured / Best Seller flags.
+  const bestSellers = useMemo(() => {
+    const categoryOrder = new Map(categories.map((category, index) => [category.slug, index]))
+    const rank = (product: Product) => categoryOrder.get(product.category?.slug ?? '') ?? Number.MAX_SAFE_INTEGER
+    return allFetchedProducts
+      .filter((product) => product.isFeatured || product.isBestSeller)
+      .sort((a, b) => rank(a) - rank(b))
+      .slice(0, 8)
+  }, [allFetchedProducts, categories])
   const [newArrivals, setNewArrivals] = useState<Product[]>(() =>
     seeded ? seedProducts.filter((p) => p.isNewArrival).slice(0, 8) : []
   )
@@ -1068,7 +1075,6 @@ export default function HomePage({ initialData }: { initialData?: HomeInitialDat
 
           setFeaturedProducts(allProds.filter((p) => p.isFeatured || p.status === 'active').slice(0, 8))
           setDiscountProducts(allProds.filter((p) => p.discountPrice != null && p.discountPrice < p.price))
-          setBestSellers(allProds.filter((p) => p.isFeatured || p.isBestSeller).slice(0, 8))
           setNewArrivals(allProds.filter((p) => p.isNewArrival).slice(0, 8))
         }
       } catch (error) {
