@@ -2,6 +2,8 @@ import { redis } from '@/lib/redis'
 
 const rateLimitMap = new Map<string, { count: number; resetTime: number }>()
 
+let nextCleanup = 0
+
 interface RateLimitResult {
   success: boolean
   limit: number
@@ -15,6 +17,13 @@ function inMemoryRateLimit(
   windowMs: number = 60 * 1000
 ): RateLimitResult {
   const now = Date.now()
+  // Avoid creating timers in the global scope of a Cloudflare Worker.
+  if (now >= nextCleanup) {
+    nextCleanup = now + 300_000
+    for (const [id, entry] of rateLimitMap) {
+      if (now > entry.resetTime) rateLimitMap.delete(id)
+    }
+  }
   const record = rateLimitMap.get(key)
 
   if (!record || now > record.resetTime) {
@@ -77,16 +86,6 @@ export async function rateLimit(
     return inMemoryRateLimit(key, limit, windowMs)
   }
 }
-
-// Clean up expired entries every 5 minutes
-setInterval(() => {
-  const now = Date.now()
-  for (const [key, record] of rateLimitMap.entries()) {
-    if (now > record.resetTime) {
-      rateLimitMap.delete(key)
-    }
-  }
-}, 5 * 60 * 1000).unref?.()
 
 /**
  * Extract client IP from request headers
